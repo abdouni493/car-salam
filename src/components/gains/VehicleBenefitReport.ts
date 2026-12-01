@@ -375,7 +375,7 @@ export const generateVehicleBenefitReportHTML = ({
         {
           sign: '', tone: 'muted',
           label: T('Part du propriétaire (brute)', 'حصة المالك (الإجمالية)', lang),
-          sub: T('CA − commission − livraison', 'رقم الأعمال − العمولة − التوصيل', lang),
+          sub: T('CA − commission', 'رقم الأعمال − العمولة', lang),
           amount: split.ownerGross,
         },
         ...(split.longFee > 0 ? [{
@@ -466,12 +466,9 @@ export const generateVehicleBenefitReportHTML = ({
             lang)
   );
 
-  const deliveryNote = isConsignment && c!.ownerDeliveryFeesAll > 0
-    ? ' ' + T(
-        `S'y ajoutent ${fmt(c!.ownerDeliveryFeesAll)} DA de frais de livraison pris en charge par le propriétaire.`,
-        `تُضاف ${fmt(c!.ownerDeliveryFeesAll)} دج رسوم توصيل على عاتق المالك.`,
-        lang)
-    : '';
+  // La livraison à charge du propriétaire est désormais fusionnée dans le forfait
+  // longue durée (plus de ligne « livraison » séparée pour éviter le double comptage).
+  const deliveryNote = '';
 
   const pendingNote = isConsignment && c!.pendingCount > 0
     ? ' ' + T(

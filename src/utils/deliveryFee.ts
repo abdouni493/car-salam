@@ -17,6 +17,18 @@ export const DELIVERY_OWNER_THRESHOLD_DAYS = 10;
 /** Montant par défaut des frais de livraison automatiques (DA). */
 export const DELIVERY_DEFAULT_FEE_DZD = 300;
 
+/**
+ * Option « Livraison à l'aéroport d'Alger » (DA), à la charge du CLIENT.
+ *
+ * Règle métier :
+ *  - location de MOINS de 10 jours : l'option est proposée et facturée au client
+ *    (ces 3 000 DA s'ajoutent au total) ;
+ *  - location de 10 jours OU PLUS : la livraison est gratuite pour le client ;
+ *    elle est à la charge du propriétaire, déjà couverte par le forfait « longue
+ *    durée » du rapport — on ne la facture donc pas une seconde fois.
+ */
+export const AIRPORT_DELIVERY_FEE_DZD = 3000;
+
 export type DeliveryFeePayer = 'client' | 'owner';
 
 /** Normalise un seuil de jours (valeur positive), en retombant sur le défaut. */

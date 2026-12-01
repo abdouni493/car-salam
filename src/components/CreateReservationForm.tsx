@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Language, ReservationDetails, ReservationWizardData, Client, Car, VehicleInspection, Payment, AdditionalService, ProtectionAssurance } from '../types';
-import { getDeliveryFeePayer, DELIVERY_OWNER_THRESHOLD_DAYS } from '../utils/deliveryFee';
+import { getDeliveryFeePayer, DELIVERY_OWNER_THRESHOLD_DAYS, AIRPORT_DELIVERY_FEE_DZD } from '../utils/deliveryFee';
 import {
   Currency, DEFAULT_EUR_RATE, carUnitPrices, formatMoney, fromDzd, toDzd,
   roundIn, safeRate, currencySymbol, impliedEurRate,
@@ -2982,12 +2982,15 @@ export const Step6FinalPricing: React.FC<{
   // Tant que l'agence n'a pas fixé son taux, on suit celui déduit du véhicule.
   // Une saisie manuelle (ou un taux déjà enregistré) fige la valeur.
   const [rateTouched, setRateTouched] = useState(false);
-  // Ancien « frais de livraison » lié au véhicule (conciergerie, pré-rempli à
-  // partir de 10 jours) : retiré de la création. Seule une réservation déjà
-  // enregistrée avec ce montant le conserve (valeur reprise telle quelle,
-  // plus modifiable ici). Les frais de livraison passent désormais par les
-  // agences (aller / retour) ci-dessous.
+  // « Frais de livraison » (`step6.deliveryFee`) : sert désormais à l'option
+  // « Livraison à l'aéroport d'Alger », à la charge du client UNIQUEMENT pour les
+  // locations de moins de 10 jours (cf. bloc dédié plus bas). À partir de
+  // 10 jours la livraison est gratuite pour le client (à la charge du
+  // propriétaire, couverte par le forfait longue durée du rapport) : le montant
+  // est alors remis à 0 pour ne pas le facturer.
   const deliveryFee: number = Number(formData.step6?.deliveryFee) || 0;
+  const setDeliveryFee = (amount: number) =>
+    setFormData(prev => ({ ...prev, step6: { ...prev.step6, deliveryFee: Math.max(0, amount) } }));
 
   // ── Livraison d'agence (aller / retour) ─────────────────────────────────────
   // Calculée depuis les tarifs des agences de départ et de retour choisies à
@@ -3126,8 +3129,16 @@ export const Step6FinalPricing: React.FC<{
     ? Math.ceil((new Date(formData.step1.returnDate).getTime() - new Date(formData.step1.departureDate).getTime()) / (1000 * 60 * 60 * 24))
     : 0;
 
-  // Seuil historique du payeur pour les anciens frais de livraison.
+  // Seuil (jours) à partir duquel la livraison aéroport est à la charge du
+  // propriétaire (gratuite pour le client).
   const deliveryThresholdDays = DELIVERY_OWNER_THRESHOLD_DAYS;
+  // L'option « Livraison aéroport » n'est proposée (et facturée au client) que
+  // sous le seuil : au-delà, on remet le montant à 0 pour ne pas le facturer.
+  const airportDeliveryEligible = days > 0 && days < deliveryThresholdDays;
+  useEffect(() => {
+    if (!airportDeliveryEligible && deliveryFee > 0) setDeliveryFee(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [airportDeliveryEligible, deliveryFee]);
 
   // ── Taux de change déduit du véhicule ───────────────────────────────────────
   // Une agence qui annonce « 5 000 DA ou 35 € la journée » a implicitement convenu
@@ -3735,6 +3746,53 @@ export const Step6FinalPricing: React.FC<{
             </div>
           )}
 
+          {/* Option « Livraison à l'aéroport d'Alger » — à la charge du client
+              UNIQUEMENT pour les locations de moins de 10 jours. Au-delà, elle est
+              gratuite pour le client (à la charge du propriétaire, couverte par le
+              forfait longue durée du rapport). */}
+          {days > 0 && (
+            <div className="bg-indigo-50 rounded-lg p-4 border border-indigo-200 space-y-2">
+              <div className="flex items-center justify-between gap-3">
+                <h5 className="font-bold text-indigo-900 flex items-center gap-2">
+                  🛫 {lang === 'fr' ? "Livraison à l'aéroport d'Alger" : 'التوصيل إلى مطار الجزائر'}
+                </h5>
+                {airportDeliveryEligible && (
+                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={deliveryFee > 0}
+                      onChange={e => setDeliveryFee(e.target.checked ? AIRPORT_DELIVERY_FEE_DZD : 0)}
+                      className="w-4 h-4 accent-indigo-600"
+                    />
+                    <span className="text-xs font-bold text-indigo-800">
+                      {deliveryFee > 0
+                        ? (lang === 'fr' ? 'Ajoutée' : 'مضافة')
+                        : (lang === 'fr' ? 'Ajouter' : 'إضافة')}
+                    </span>
+                  </label>
+                )}
+              </div>
+              {airportDeliveryEligible ? (
+                <p className="text-[12px] font-medium text-indigo-800">
+                  {lang === 'fr'
+                    ? `Location de ${days} jour(s) (moins de ${deliveryThresholdDays}) : option à ${AIRPORT_DELIVERY_FEE_DZD.toLocaleString()} DA à la charge du client.`
+                    : `كراء ${days} يوم (أقل من ${deliveryThresholdDays}): خيار بـ ${AIRPORT_DELIVERY_FEE_DZD.toLocaleString()} دج على حساب العميل.`}
+                  {deliveryFee > 0 && (
+                    <span className="block mt-1 font-bold text-indigo-900" dir="ltr">
+                      + {deliveryFee.toLocaleString()} DA
+                    </span>
+                  )}
+                </p>
+              ) : (
+                <p className="text-[12px] font-medium text-green-800">
+                  🟢 {lang === 'fr'
+                    ? `Location de ${days} jour(s) (${deliveryThresholdDays} jours ou plus) : livraison gratuite pour le client, à la charge du propriétaire (forfait longue durée).`
+                    : `كراء ${days} يوم (${deliveryThresholdDays} أيام أو أكثر): التوصيل مجاني للعميل، على حساب المالك (رسوم المدة الطويلة).`}
+                </p>
+              )}
+            </div>
+          )}
+
           {/* Frais de livraison d'agence (aller / retour) */}
           {agencyDelivery && (agencyDelivery.aller.amount > 0 || agencyDelivery.retour.amount > 0 || agencyDelivery.aller.enabled || agencyDelivery.retour.enabled) && (
             <div className="bg-sky-50 rounded-lg p-4 border border-sky-200 space-y-3">
@@ -4044,7 +4102,7 @@ export const Step6FinalPricing: React.FC<{
             {deliveryFeeAmount > 0 && (
               <div className="flex justify-between text-sm">
                 <span className="text-indigo-700">
-                  {lang === 'fr' ? 'Livraison' : 'التوصيل'}
+                  {lang === 'fr' ? "Livraison aéroport d'Alger" : 'توصيل مطار الجزائر'}
                   {clientDeliveryFee === 0 && (
                     <span className="ms-1 text-xs font-medium text-green-700">
                       ({lang === 'fr' ? 'à la charge du propriétaire' : 'على عاتق المالك'})
