@@ -764,24 +764,11 @@ export const CarGainsPage: React.FC<CarGainsPageProps> = ({ lang }) => {
                       share={effectiveCommissionRatePeriod}
                       tone="amber"
                     />
-                    {consignment.ownerDeliveryFeesAll > 0 && (
-                      <CalcRow
-                        sign="−"
-                        label={T(
-                          `Livraison à charge du propriétaire (≥ ${owner.deliveryThresholdDays ?? 10} jours)`,
-                          `التوصيل على حساب المالك (≥ ${owner.deliveryThresholdDays ?? 10} أيام)`,
-                          lang,
-                        )}
-                        amount={consignment.ownerDeliveryFeesAll}
-                        share={pct(consignment.ownerDeliveryFeesAll, consignment.grossAll)}
-                        tone="amber"
-                      />
-                    )}
                     <CalcRow
                       sign="="
                       label={T('Part du propriétaire (brute)', 'حصة المالك (الإجمالية)', lang)}
-                      amount={consignment.ownerPayoutTotal}
-                      share={ownerSharePeriod}
+                      amount={split ? split.ownerGross : consignment.ownerPayoutTotal}
+                      share={split ? pct(split.ownerGross, consignment.grossAll) : ownerSharePeriod}
                       tone="slate"
                     />
                     {split && split.longFee > 0 && (
@@ -828,7 +815,9 @@ export const CarGainsPage: React.FC<CarGainsPageProps> = ({ lang }) => {
                           {[split.commission, split.ownerDelivery, split.longFee].filter(v => v > 0).map(fmt).join(' + ') || '0'}
                         </p>
                         <p className="mt-1 text-[11px] font-semibold text-teal-700/80">
-                          {T('Commission + livraison + frais longue durée — aucune dépense déduite.', 'العمولة + التوصيل + رسوم المدة الطويلة — دون خصم أي مصاريف.', lang)}
+                          {split.longFee > 0
+                            ? T('Commission + forfait longue durée — aucune dépense déduite.', 'العمولة + رسوم المدة الطويلة — دون خصم أي مصاريف.', lang)
+                            : T('Commission — aucune dépense déduite.', 'العمولة — دون خصم أي مصاريف.', lang)}
                         </p>
                       </div>
                       <div className={`rounded-2xl px-4 py-3 ring-1 ${split.ownerNet >= 0 ? 'bg-slate-50 ring-slate-200' : 'bg-rose-50 ring-rose-200'}`}>

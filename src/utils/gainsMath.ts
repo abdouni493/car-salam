@@ -292,10 +292,11 @@ export const commissionBreakdown = (
  * Répartition INDÉPENDANTE agence / propriétaire d'un véhicule en conciergerie,
  * sur toute la période (locations terminées + en cours).
  *
- *  - Part agence  = commission + livraison à charge du propriétaire
- *                   + frais longue durée refacturés au propriétaire.
- *    Les dépenses du véhicule n'y touchent JAMAIS.
- *  - Part propriétaire (brute) = CA − commission − livraison propriétaire.
+ *  - Part agence  = commission + frais longue durée refacturés au propriétaire.
+ *    Le forfait longue durée remplace l'ancienne « livraison à charge du
+ *    propriétaire » (il ne faut pas compter les deux). Les dépenses du véhicule
+ *    n'y touchent JAMAIS.
+ *  - Part propriétaire (brute) = CA − commission.
  *  - Part propriétaire (nette) = brute − frais longue durée − dépenses du véhicule.
  *    C'est le propriétaire qui supporte les dépenses de sa voiture.
  *
@@ -330,13 +331,19 @@ export const computeConsignmentSplit = (
   if (!c) return null;
   const fee = Math.max(0, Number(longFee) || 0);
   const expenses = Number(gains.expenses) || 0;
-  const agencyPart = c.commissionTotal + c.ownerDeliveryFeesAll + fee;
-  const ownerGross = c.ownerPayoutTotal;
+  const commission = c.commissionTotal;
+  // Le forfait « longue durée » (fee) est la SEULE refacturation au propriétaire
+  // pour les locations ≥ seuil : il REMPLACE l'ancienne « livraison à charge du
+  // propriétaire ». Les additionner compterait deux fois les mêmes 3 000 DA
+  // (règle propriétaire : « la livraison ne doit pas être ajoutée une deuxième
+  // fois si le forfait par location est déjà comptabilisé »).
+  const agencyPart = commission + fee;
+  const ownerGross = c.grossAll - commission;        // CA − commission
   const ownerNet = ownerGross - fee - expenses;
   return {
     gross: c.grossAll,
-    commission: c.commissionTotal,
-    ownerDelivery: c.ownerDeliveryFeesAll,
+    commission,
+    ownerDelivery: 0,                                // fusionnée dans le forfait longue durée
     longFee: fee,
     agencyPart,
     ownerGross,

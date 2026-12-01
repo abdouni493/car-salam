@@ -38,14 +38,23 @@ export const estimateCommission = (
 };
 
 /**
- * Commission d'une location : snapshot figé en priorité (source de vérité,
- * identique à la DB), sinon estimation avec le barème actuel — utile pour les
- * locations pas encore clôturées ou antérieures à la migration.
+ * Commission d'une location.
+ *
+ *  - Barème « par jour » (`per_day`) : TOUJOURS recalculée au barème courant
+ *    (montant/jour × jours loués). La commission par jour est déterministe
+ *    (les jours ne changent plus après clôture) ; un snapshot figé à un ancien
+ *    barème ferait diverger la commission de la règle « 1 000 DA par jour loué »
+ *    attendue par le propriétaire. On ignore donc le snapshot pour ce barème.
+ *  - Barèmes `percentage` / `amount` : snapshot figé en priorité (source de
+ *    vérité, identique à la DB), sinon estimation avec le barème actuel.
  */
 export const reservationCommission = (
   reservation: ReservationDetails,
   owner: Pick<CarOwnerInfo, 'commissionType' | 'commissionValue'>
 ): number => {
+  if (owner.commissionType === 'per_day') {
+    return estimateCommission(reservation, owner);
+  }
   if (reservation.commissionAmount != null && reservation.commissionAmount > 0) {
     return Number(reservation.commissionAmount);
   }
