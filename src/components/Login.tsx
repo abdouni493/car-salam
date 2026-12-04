@@ -1,13 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion } from 'motion/react';
-import { Mail, Lock, UserIcon, Eye, EyeOff, Globe } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+import {
+  Mail, Lock, UserIcon, Eye, EyeOff, Globe, LogIn, ShieldPlus, ArrowLeft, AlertCircle,
+} from 'lucide-react';
 import { supabase } from '../supabase';
 import { Language, UserRole, User } from '../types';
 import { TRANSLATIONS } from '../constants';
 import { DatabaseService } from '../services/DatabaseService';
 import { sessionService } from '../utils/sessionService';
 import { BrandMark } from './BrandMark';
+import {
+  Button, Field, Notice, easeEnter, springSoft, staggerContainer, staggerItem,
+} from './ui';
 
 interface LoginProps {
   lang: Language;
@@ -344,306 +349,198 @@ export const Login: React.FC<LoginProps> = ({ lang, onLogin }) => {
     }
   };
 
+  /** Champ à icône : l'icône est décorative, le padding est logique (ps-*),
+      donc l'arabe ne la fait pas chevaucher le texte comme avant. */
+  const iconField = (
+    Icon: typeof Mail,
+    props: React.InputHTMLAttributes<HTMLInputElement>,
+    trailing?: React.ReactNode,
+  ) => (
+    <span className="ds-input-wrap">
+      <Icon size={17} className="ds-input-icon" />
+      <input
+        {...props}
+        className={`ds-input ds-input-lead ${trailing ? 'ds-input-trail' : ''}`}
+      />
+      {trailing}
+    </span>
+  );
+
   return (
-    <div className="min-h-screen flex items-center justify-center p-6 bg-gradient-to-br from-saas-bg via-saas-bg to-blue-50">
-      {/* Animated background elements */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <motion.div
-          className="absolute top-0 left-0 w-96 h-96 bg-saas-primary-start rounded-full mix-blend-multiply filter blur-3xl opacity-10"
-          animate={{
-            x: [0, 100, 0],
-            y: [0, 50, 0],
-          }}
-          transition={{
-            duration: 20,
-            repeat: Infinity,
-            ease: "linear"
-          }}
-        />
-        <motion.div
-          className="absolute top-0 right-0 w-96 h-96 bg-saas-primary-via rounded-full mix-blend-multiply filter blur-3xl opacity-10"
-          animate={{
-            x: [0, -100, 0],
-            y: [0, -50, 0],
-          }}
-          transition={{
-            duration: 25,
-            repeat: Infinity,
-            ease: "linear"
-          }}
-        />
-        <motion.div
-          className="absolute bottom-0 left-1/2 w-96 h-96 bg-saas-primary-end rounded-full mix-blend-multiply filter blur-3xl opacity-10"
-          animate={{
-            x: [0, 50, 0],
-            y: [0, 100, 0],
-          }}
-          transition={{
-            duration: 30,
-            repeat: Infinity,
-            ease: "linear"
-          }}
-        />
-      </div>
-
-      {/* Main login card */}
-      <motion.div 
-        initial={{ opacity: 0, y: 30, scale: 0.95 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.8, ease: "easeOut" }}
-        className="w-full max-w-md relative z-10"
+    <div className="ds-auth">
+      <motion.div
+        variants={staggerContainer}
+        initial="hidden"
+        animate="visible"
+        className="ds-auth-card"
       >
-        <div className="bg-white/95 backdrop-blur-sm rounded-2xl p-10 space-y-10 border border-saas-border shadow-xl">
-          
-          {/* Agency Logo & Name Section */}
-          <motion.div 
-            className="text-center space-y-6"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.2, duration: 0.8 }}
-          >
-            {/* Logo — l'écusson détouré. Le wordmark, lui, est un bloc noir 3:2 :
-                enfermé dans ce carré de 80 px il ne donnait qu'une barre noire. */}
-            {(agencyBranding.navbarLogo || agencyBranding.logo) && (
-              <motion.div
-                initial={{ scale: 0, rotate: -180 }}
-                animate={{ scale: 1, rotate: 0 }}
-                transition={{ delay: 0.3, duration: 0.8, type: "spring", stiffness: 100 }}
-                className="flex justify-center mb-2"
-              >
-                <BrandMark
-                  logo={agencyBranding.navbarLogo}
-                  fallbackLogo={agencyBranding.logo}
-                  name={agencyBranding.name}
-                  size={88}
-                  className="drop-shadow-lg"
-                />
-              </motion.div>
-            )}
-
-            {/* Agency Name - First 3 words only */}
+        {/* ── Marque ──────────────────────────────────────────────────── */}
+        <motion.div variants={staggerItem} className="text-center">
+          {(agencyBranding.navbarLogo || agencyBranding.logo) && (
             <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.4, duration: 0.8 }}
+              initial={{ scale: 0.6, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ delay: 0.1, ...springSoft }}
+              className="flex justify-center mb-4"
             >
-              <h1 className="text-4xl font-black tracking-tight bg-linear-to-r from-saas-primary-start via-saas-primary-via to-saas-primary-end bg-clip-text text-transparent uppercase">
-                {agencyBranding.name.split(' ').slice(0, 3).join(' ')}
-              </h1>
-              <motion.p 
-                className="text-saas-text-muted font-bold uppercase tracking-[0.3em] text-[11px] mt-3"
-                animate={{ opacity: [0.6, 1, 0.6] }}
-                transition={{ duration: 3, repeat: Infinity }}
-              >
-                {t.login}
-              </motion.p>
-            </motion.div>
-          </motion.div>
-
-          {/* Form Section */}
-          <motion.form 
-            className="space-y-8" 
-            onSubmit={handleSubmit}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.5, duration: 0.8 }}
-          >
-            <div className="space-y-6">
-              {/* when creating the admin account we need the full name */}
-              {isSigningUp && (
-                <motion.div
-                  className="space-y-2"
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ duration: 0.5 }}
-                >
-                  <label className="label-saas">
-                    {lang === 'fr' ? 'Nom complet' : 'الاسم الكامل'}
-                  </label>
-                  <div className="relative group">
-                    <UserIcon className="absolute left-4 top-1/2 -translate-y-1/2 text-saas-text-muted group-focus-within:text-saas-primary-via transition-colors" size={18} />
-                    <input
-                      type="text"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      className="input-saas pl-12"
-                      placeholder="Jean Dupont"
-                    />
-                  </div>
-                </motion.div>
-              )}
-
-              {/* when signing up we need a username */}
-              {isSigningUp && (
-                <motion.div
-                  className="space-y-2"
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.05, duration: 0.5 }}
-                >
-                  <label className="label-saas">{t.username}</label>
-                  <div className="relative group">
-                    <UserIcon className="absolute left-4 top-1/2 -translate-y-1/2 text-saas-text-muted group-focus-within:text-saas-primary-via transition-colors" size={18} />
-                    <input
-                      type="text"
-                      value={username}
-                      onChange={(e) => setUsername(e.target.value)}
-                      className="input-saas pl-12"
-                      placeholder="admin"
-                    />
-                  </div>
-                </motion.div>
-              )}
-
-              {/* Email/Username field */}
-              <motion.div 
-                className="space-y-2"
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.1, duration: 0.5 }}
-              >
-                <label className="label-saas">
-                  {isSigningUp 
-                    ? t.email 
-                    : (lang === 'fr' ? 'Email ou Nom d\'utilisateur' : 'البريد الإلكتروني أو اسم المستخدم')}
-                </label>
-                <div className="relative group">
-                  <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-saas-text-muted group-focus-within:text-saas-primary-via transition-colors" size={18} />
-                  <input 
-                    type="text" 
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="input-saas pl-12"
-                    placeholder={isSigningUp ? "admin@autofutur.com" : "john.doe ou john@email.com"}
-                  />
-                </div>
-              </motion.div>
-
-              {/* Password field */}
-              <motion.div 
-                className="space-y-2"
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.2, duration: 0.5 }}
-              >
-                <label className="label-saas">{t.password}</label>
-                <div className="relative group">
-                  <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-saas-text-muted group-focus-within:text-saas-primary-via transition-colors" size={18} />
-                  <input 
-                    type={showPassword ? "text" : "password"} 
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="input-saas pl-12 pr-12"
-                    placeholder="••••••••"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-saas-text-muted hover:text-saas-primary-via transition-colors"
-                  >
-                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                  </button>
-                </div>
-              </motion.div>
-            </div>
-
-            {/* Error Message */}
-            {errorMessage && (
-              <motion.div
-                initial={{ opacity: 0, y: -10 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="bg-red-50 border border-red-200 rounded-lg p-3 text-red-700 text-sm"
-              >
-                {errorMessage}
-              </motion.div>
-            )}
-
-            {/* Submit Button */}
-            <motion.button
-              type="submit"
-              disabled={isSubmitting}
-              whileHover={{ scale: 1.02, boxShadow: "0 10px 30px rgba(30, 58, 138, 0.2)" }}
-              whileTap={{ scale: 0.98 }}
-              className="btn-saas-primary w-full text-sm py-4"
-            >
-              {isSubmitting ? (
-                <motion.span
-                  animate={{ opacity: [0.5, 1, 0.5] }}
-                  transition={{ duration: 1.5, repeat: Infinity }}
-                >
-                  {isSigningUp ? t.signup : t.login}...
-                </motion.span>
-              ) : (
-                isSigningUp ? t.signup : t.login
-              )}
-            </motion.button>
-          </motion.form>
-
-          {/* Voir le site public sans se connecter */}
-          <motion.button
-            type="button"
-            onClick={() => navigate('/website')}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.55, duration: 0.8 }}
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
-            className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl font-bold text-sm bg-white border-2 border-saas-border text-saas-text-main hover:border-saas-primary-via hover:text-saas-primary-via transition-colors"
-          >
-            <Globe size={17} />
-            {lang === 'fr' ? 'Voir le site web' : 'مشاهدة الموقع الإلكتروني'}
-          </motion.button>
-
-          {/* Create admin account button — only shown while no admin exists.
-              It disappears permanently once an admin account is created. */}
-          {!adminExists && !isSigningUp && (
-            <motion.div
-              className="text-center space-y-2"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.6, duration: 0.8 }}
-            >
-              <motion.button
-                type="button"
-                onClick={() => { setErrorMessage(''); setIsSigningUp(true); }}
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-                className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl font-bold text-sm bg-linear-to-r from-saas-primary-start via-saas-primary-via to-saas-primary-end text-white shadow-lg hover:opacity-95 transition-opacity"
-              >
-                <UserIcon size={17} />
-                {lang === 'fr' ? 'Créer un compte administrateur' : 'إنشاء حساب مدير'}
-              </motion.button>
-              <p className="text-xs text-saas-text-muted">
-                {lang === 'fr' ? '(première connexion uniquement)' : '(لأول اتصال فقط)'}
-              </p>
+              <BrandMark
+                logo={agencyBranding.navbarLogo}
+                fallbackLogo={agencyBranding.logo}
+                name={agencyBranding.name}
+                size={76}
+                className="drop-shadow-lg"
+              />
             </motion.div>
           )}
+          <h1 className="ds-auth-title">
+            {agencyBranding.name.split(' ').slice(0, 3).join(' ')}
+          </h1>
+          {/* Le sous-titre ne clignote plus en boucle : une interface qui
+              respire en permanence finit par être le seul mouvement qu'on
+              voit, et on ne regarde plus le formulaire. */}
+          <p className="ds-auth-sub">{isSigningUp ? t.signup : t.login}</p>
+        </motion.div>
 
-          {/* Back to login link while creating the admin account */}
-          {isSigningUp && (
-            <motion.div
-              className="text-center"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.4 }}
-            >
+        {/* ── Formulaire ──────────────────────────────────────────────── */}
+        <motion.form variants={staggerItem} className="mt-7 space-y-4" onSubmit={handleSubmit}>
+          <AnimatePresence initial={false} mode="popLayout">
+            {isSigningUp && (
+              <motion.div
+                key="signup-fields"
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.28, ease: easeEnter }}
+                className="space-y-4 overflow-hidden"
+              >
+                <Field label={lang === 'fr' ? 'Nom complet' : 'الاسم الكامل'}>
+                  {iconField(UserIcon, {
+                    type: 'text',
+                    value: name,
+                    onChange: (e) => setName(e.target.value),
+                    placeholder: 'Jean Dupont',
+                    autoComplete: 'name',
+                  })}
+                </Field>
+
+                <Field label={t.username}>
+                  {iconField(UserIcon, {
+                    type: 'text',
+                    value: username,
+                    onChange: (e) => setUsername(e.target.value),
+                    placeholder: 'admin',
+                    autoComplete: 'username',
+                  })}
+                </Field>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <Field
+            label={
+              isSigningUp
+                ? t.email
+                : lang === 'fr'
+                ? "Email ou nom d'utilisateur"
+                : 'البريد الإلكتروني أو اسم المستخدم'
+            }
+          >
+            {iconField(Mail, {
+              type: 'text',
+              value: email,
+              onChange: (e) => setEmail(e.target.value),
+              placeholder: isSigningUp ? 'admin@autofutur.com' : 'john.doe ou john@email.com',
+              autoComplete: isSigningUp ? 'email' : 'username',
+            })}
+          </Field>
+
+          <Field label={t.password}>
+            {iconField(
+              Lock,
+              {
+                type: showPassword ? 'text' : 'password',
+                value: password,
+                onChange: (e) => setPassword(e.target.value),
+                placeholder: '••••••••',
+                autoComplete: isSigningUp ? 'new-password' : 'current-password',
+              },
               <button
                 type="button"
-                onClick={() => { setErrorMessage(''); setIsSigningUp(false); }}
-                className="text-sm font-semibold text-saas-primary-via hover:text-saas-primary-via/80 transition-colors"
+                onClick={() => setShowPassword(!showPassword)}
+                className="ds-input-action"
+                aria-label={
+                  showPassword
+                    ? lang === 'fr' ? 'Masquer le mot de passe' : 'إخفاء كلمة المرور'
+                    : lang === 'fr' ? 'Afficher le mot de passe' : 'إظهار كلمة المرور'
+                }
               >
-                {lang === 'fr' ? '← Retour à la connexion' : '→ العودة إلى تسجيل الدخول'}
-              </button>
-            </motion.div>
+                {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+              </button>,
+            )}
+          </Field>
+
+          <AnimatePresence mode="popLayout">
+            {errorMessage && (
+              <Notice key={errorMessage} tone="error" icon={AlertCircle}>
+                {errorMessage}
+              </Notice>
+            )}
+          </AnimatePresence>
+
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            block
+            icon={isSigningUp ? ShieldPlus : LogIn}
+            loading={isSubmitting}
+          >
+            {isSigningUp ? t.signup : t.login}
+          </Button>
+        </motion.form>
+
+        {/* ── Actions secondaires ─────────────────────────────────────── */}
+        <motion.div variants={staggerItem} className="mt-6 space-y-3">
+          <p className="ds-auth-sep">{lang === 'fr' ? 'ou' : 'أو'}</p>
+
+          <Button variant="outline" block icon={Globe} onClick={() => navigate('/website')}>
+            {lang === 'fr' ? 'Voir le site web' : 'مشاهدة الموقع الإلكتروني'}
+          </Button>
+
+          {/* Création du compte admin — disparaît dès qu'un admin existe. */}
+          {!adminExists && !isSigningUp && (
+            <div className="space-y-1.5 text-center">
+              <Button
+                variant="secondary"
+                block
+                icon={ShieldPlus}
+                onClick={() => {
+                  setErrorMessage('');
+                  setIsSigningUp(true);
+                }}
+              >
+                {lang === 'fr' ? 'Créer un compte administrateur' : 'إنشاء حساب مدير'}
+              </Button>
+              <p className="ds-field-hint">
+                {lang === 'fr' ? '(première connexion uniquement)' : '(لأول اتصال فقط)'}
+              </p>
+            </div>
           )}
 
-          {/* Decorative line */}
-          <motion.div
-            className="h-0.5 bg-linear-to-r from-saas-primary-start via-saas-primary-via to-saas-primary-end rounded-full"
-            animate={{ scaleX: [0, 1, 0] }}
-            transition={{ duration: 3, repeat: Infinity }}
-          />
-        </div>
+          {isSigningUp && (
+            <Button
+              variant="ghost"
+              block
+              icon={ArrowLeft}
+              onClick={() => {
+                setErrorMessage('');
+                setIsSigningUp(false);
+              }}
+            >
+              {lang === 'fr' ? 'Retour à la connexion' : 'العودة إلى تسجيل الدخول'}
+            </Button>
+          )}
+        </motion.div>
       </motion.div>
     </div>
   );

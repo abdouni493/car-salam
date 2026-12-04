@@ -8,7 +8,8 @@ import {
   DollarSign, Printer, AlertTriangle, MoreVertical, Grid3x3, CalendarDays,
   List, X, Zap, Gauge, Heart, Phone,
   Handshake, ScrollText, FileSpreadsheet, ReceiptText, SearchCheck,
-  Truck, Building2, UserPlus, UserCheck, ArrowRight,
+  Truck, Building2, UserPlus, UserCheck, ArrowRight, ArrowLeft,
+  Wallet, Flag, Bell, Globe, CircleCheck, RefreshCw, LayoutGrid,
 } from 'lucide-react';
 import { ReservationDetailsView } from './ReservationDetailsView';
 import { CreateReservationForm } from './CreateReservationForm';
@@ -30,7 +31,8 @@ import { getReservationDeliveryLines, deliveryLegLabel, isAgencyDeliveryService 
 import { printHTMLDocument } from '../utils/printDocument';
 import {
   Modal, Button, ActionIcon, Section, Field, Input, Checkbox, Reveal,
-  SearchField, SegmentedTabs, Badge, springSoft,
+  SearchField, SegmentedTabs, Badge, PageHeader, Toolbar, Select,
+  springSoft, springSnappy, easeEnter,
 } from './ui';
 
 /**
@@ -646,245 +648,178 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({ lang, isAuthLoading = 
   if (currentView === 'web-orders') {
     return (
       <div className="space-y-6">
-        <motion.button
-          whileHover={{ scale: 1.03 }}
-          whileTap={{ scale: 0.97 }}
+        <Button
+          variant="outline"
+          icon={ArrowLeft}
           onClick={async () => {
             setCurrentView('list');
             // Les acceptations/annulations peuvent avoir changé le planning.
             await reloadReservations();
           }}
-          className="flex items-center gap-2 px-5 py-2.5 bg-white border border-saas-border rounded-xl hover:border-saas-primary-via text-saas-text-main font-bold transition-all"
         >
-          ← {lang === 'fr' ? 'Retour au planificateur' : 'العودة إلى المخطط'}
-        </motion.button>
+          {lang === 'fr' ? 'Retour au planificateur' : 'العودة إلى المخطط'}
+        </Button>
         <WebsiteOrders lang={lang} onOrdersChanged={reloadReservations} />
       </div>
     );
   }
 
+  /* ── Filtre de statut : UN SEUL contrôle ──────────────────────────────────
+     L'écran portait deux commandes pour le même état `filterStatus` : une
+     rangée de pastilles chiffrées, puis des onglets segmentés dans la barre
+     d'outils. Deux widgets, un état : cliquer l'un déplaçait l'autre, et sur
+     téléphone les deux rangées mangeaient tout le premier écran (cf. capture).
+     Les onglets portent désormais les compteurs, et la rangée disparaît. */
+  const statusTabs = [
+    { value: 'all',       label: lang === 'fr' ? 'Tous'       : 'الكل' },
+    { value: 'pending',   label: lang === 'fr' ? 'En attente' : 'في الانتظار', icon: Clock,       count: kpiCounts.pending },
+    { value: 'confirmed', label: lang === 'fr' ? 'Confirmées' : 'مؤكدة',       icon: CircleCheck, count: kpiCounts.confirmed },
+    { value: 'active',    label: lang === 'fr' ? 'Actives'    : 'نشطة',        icon: Zap,         count: kpiCounts.active },
+  ];
+
   return (
-    <div className="space-y-8">
-      {/* Rangée 1 — Titre + actions */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-        <div className="flex flex-col gap-2">
-          <h2 className="text-3xl font-black text-saas-text-main uppercase tracking-tighter">
-            📅 {lang === 'fr' ? 'Planificateur' : 'المخطط'}
-          </h2>
-          <p className="text-saas-text-muted font-bold uppercase text-[10px] tracking-widest">
-            {lang === 'fr' ? 'Gestion des réservations' : 'إدارة الحجوزات'}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Bascule Liste / Calendrier */}
-          <div className="flex gap-1 p-1 bg-white border border-saas-border rounded-xl shadow-sm">
-            <button
-              onClick={() => {
-                setDisplayMode('grid');
-                setCurrentView('list');
+    <div className="space-y-5">
+      <PageHeader
+        icon={CalendarDays}
+        title={lang === 'fr' ? 'Planificateur' : 'المخطط'}
+        subtitle={lang === 'fr' ? 'Gestion des réservations' : 'إدارة الحجوزات'}
+        actions={
+          <>
+            {/* Liste / Calendrier : une vue, deux représentations — le
+                curseur glisse de l'une à l'autre plutôt que de clignoter. */}
+            <SegmentedTabs
+              value={displayMode}
+              onChange={(v) => {
+                setDisplayMode(v);
+                setCurrentView(v === 'calendar' ? 'calendar' : 'list');
               }}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-all ${
-                displayMode === 'grid'
-                  ? 'bg-saas-bg text-saas-primary-via border border-saas-border'
-                  : 'text-saas-text-muted hover:text-saas-text-main'
-              }`}
-            >
-              <List className="w-4 h-4" />
-              {lang === 'fr' ? 'Liste' : 'قائمة'}
-            </button>
-            <button
-              onClick={() => {
-                setDisplayMode('calendar');
-                setCurrentView('calendar');
-              }}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-all ${
-                displayMode === 'calendar'
-                  ? 'bg-saas-bg text-saas-primary-via border border-saas-border'
-                  : 'text-saas-text-muted hover:text-saas-text-main'
-              }`}
-            >
-              <CalendarDays className="w-4 h-4" />
-              {lang === 'fr' ? 'Calendrier' : 'التقويم'}
-            </button>
-          </div>
-
-          <button onClick={() => setCurrentView('create')} className="btn-saas-primary">
-            <Plus className="w-4 h-4" />
-            {lang === 'fr' ? 'Nouvelle Réservation' : 'حجز جديد'}
-          </button>
-        </div>
-      </div>
-
-      {/* Rangée 2 — Chips KPI : raccourcis du filtre statut */}
-      <div className="flex flex-wrap gap-3">
-        {([
-          { key: 'pending',   dot: '🟡', label: lang === 'fr' ? 'En attente'  : 'في الانتظار', count: kpiCounts.pending,   cls: 'border-amber-200 bg-amber-50 text-amber-800',    active: 'border-amber-500 bg-amber-100' },
-          { key: 'confirmed', dot: '🟦', label: lang === 'fr' ? 'Confirmées'  : 'مؤكدة',       count: kpiCounts.confirmed, cls: 'border-blue-200 bg-blue-50 text-blue-800',       active: 'border-blue-500 bg-blue-100' },
-          { key: 'active',    dot: '🟢', label: lang === 'fr' ? 'Actives'     : 'نشطة',        count: kpiCounts.active,    cls: 'border-green-200 bg-green-50 text-green-800',    active: 'border-green-500 bg-green-100' },
-        ] as const).map(chip => (
-          <button
-            key={chip.key}
-            onClick={() => setFilterStatus(filterStatus === chip.key ? 'all' : chip.key)}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border font-bold text-sm transition-all ${chip.cls} ${
-              filterStatus === chip.key ? chip.active : 'hover:brightness-95'
-            }`}
-          >
-            <span>{chip.dot}</span>
-            {chip.label}
-            <span className="font-black">({chip.count})</span>
-          </button>
-        ))}
-        <button
-          onClick={() => setFilterDebtOnly(v => !v)}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border font-bold text-sm transition-all border-red-200 bg-red-50 text-red-800 ${
-            filterDebtOnly ? 'border-red-500 bg-red-100' : 'hover:brightness-95'
-          }`}
-        >
-          <span>💰</span>
-          {lang === 'fr' ? 'Dettes' : 'الديون'}
-          <span className="font-black">({kpiCounts.debt})</span>
-        </button>
-        {/* Les contrats terminés vivent dans la page « Contrats » */}
-        <button
-          onClick={() => navigate('/reservations')}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl border font-bold text-sm transition-all border-purple-200 bg-purple-50 text-purple-800 hover:brightness-95"
-          title={lang === 'fr' ? 'Les contrats terminés sont dans la page Contrats' : 'العقود المنتهية في صفحة العقود'}
-        >
-          <span>🏁</span>
-          {lang === 'fr' ? 'Contrats terminés' : 'العقود المنتهية'}
-          <span aria-hidden>→</span>
-        </button>
-      </div>
-
-      {/* Rangée 3 — Barre d'outils unique */}
-      <div className="bg-white rounded-2xl border border-saas-border shadow-sm p-3 flex flex-col sm:flex-row flex-wrap gap-3 sm:items-center">
-        {/* Recherche */}
-        <div className="flex-1 min-w-[220px]">
-          <div className="relative">
-            <Search className="absolute start-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4 pointer-events-none" />
-            <input
-              type="text"
-              placeholder={lang === 'fr' ? 'Nom, véhicule ou téléphone…' : 'الاسم أو المركبة أو الهاتف…'}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full ps-10 pe-4 py-2.5 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              options={[
+                { value: 'grid',     label: lang === 'fr' ? 'Liste' : 'قائمة',    icon: List },
+                { value: 'calendar', label: lang === 'fr' ? 'Calendrier' : 'التقويم', icon: CalendarDays },
+              ]}
             />
-          </div>
+            <Button variant="primary" icon={Plus} onClick={() => setCurrentView('create')}>
+              {lang === 'fr' ? 'Nouvelle Réservation' : 'حجز جديد'}
+            </Button>
+          </>
+        }
+      />
+
+      {/* Barre d'outils unique : recherche, statut, origine, dettes.
+          « Contrats terminés » est une NAVIGATION, pas un filtre : il est mis
+          à l'écart, en bouton discret, pour ne pas se lire comme un cinquième
+          onglet de statut. */}
+      <Toolbar>
+        <div className="flex-1 min-w-[200px]">
+          <SearchField
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder={lang === 'fr' ? 'Nom, véhicule ou téléphone…' : 'الاسم أو المركبة أو الهاتف…'}
+          />
         </div>
 
-        {/* Filtre Statut — pills segmentées */}
-        <div className="flex gap-1 p-1 bg-saas-bg border border-saas-border rounded-xl">
-          {([
-            { key: 'all',       label: lang === 'fr' ? 'Tous'      : 'الكل' },
-            { key: 'pending',   label: lang === 'fr' ? 'En attente': 'في الانتظار' },
-            { key: 'confirmed', label: lang === 'fr' ? 'Confirmée' : 'مؤكد' },
-            { key: 'active',    label: lang === 'fr' ? 'Active'    : 'نشط' },
-          ] as const).map(pill => (
-            <button
-              key={pill.key}
-              onClick={() => setFilterStatus(pill.key)}
-              className={`px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-all ${
-                filterStatus === pill.key
-                  ? 'bg-white text-saas-primary-via border border-saas-border shadow-sm'
-                  : 'text-saas-text-muted hover:text-saas-text-main'
-              }`}
-            >
-              {pill.label}
-            </button>
-          ))}
-        </div>
+        <SegmentedTabs
+          size="sm"
+          value={filterStatus}
+          onChange={setFilterStatus}
+          options={statusTabs}
+        />
 
-        {/* Filtre Origine */}
-        <select
+        <Select
           value={filterSource}
           onChange={(e) => setFilterSource(e.target.value as 'all' | 'website' | 'agency')}
-          className="px-3.5 py-2.5 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm font-bold"
           title={lang === 'fr' ? 'Filtrer par origine' : 'تصفية حسب المصدر'}
+          className="w-auto min-w-[9rem]"
         >
-          <option value="all">{lang === 'fr' ? 'Toutes' : 'الكل'}</option>
-          <option value="website">{lang === 'fr' ? '🌐 Site web' : '🌐 الموقع'}</option>
-          <option value="agency">{lang === 'fr' ? '🏢 Agence' : '🏢 الوكالة'}</option>
-        </select>
+          <option value="all">{lang === 'fr' ? 'Toutes origines' : 'كل المصادر'}</option>
+          <option value="website">{lang === 'fr' ? 'Site web' : 'الموقع'}</option>
+          <option value="agency">{lang === 'fr' ? 'Agence' : 'الوكالة'}</option>
+        </Select>
 
-        {/* Dettes uniquement */}
-        <button
-          onClick={() => setFilterDebtOnly(v => !v)}
-          className={`ms-auto flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-sm whitespace-nowrap transition-all ${
-            filterDebtOnly
-              ? 'bg-red-500 text-white'
-              : 'bg-red-50 text-red-600 border border-red-200 hover:bg-red-100'
-          }`}
+        {/* Bascule « dettes » : elle aussi existait en double (pastille +
+            bouton de barre). Une seule, dont l'état est lisible au premier
+            coup d'œil — pleine quand le filtre est actif. */}
+        <Button
+          variant={filterDebtOnly ? 'danger' : 'outline'}
+          icon={Wallet}
+          onClick={() => setFilterDebtOnly((v) => !v)}
         >
-          💰 {lang === 'fr' ? (filterDebtOnly ? 'Voir tout' : 'Dettes uniquement') : (filterDebtOnly ? 'عرض الكل' : 'الديون فقط')}
-        </button>
-      </div>
+          {filterDebtOnly
+            ? (lang === 'fr' ? 'Voir tout' : 'عرض الكل')
+            : (lang === 'fr' ? `Dettes (${kpiCounts.debt})` : `الديون (${kpiCounts.debt})`)}
+        </Button>
+
+        <Button
+          variant="ghost"
+          icon={Flag}
+          iconRight={ArrowRight}
+          className="sm:ms-auto"
+          onClick={() => navigate('/reservations')}
+          title={lang === 'fr' ? 'Les contrats terminés sont dans la page Contrats' : 'العقود المنتهية في صفحة العقود'}
+        >
+          {lang === 'fr' ? 'Contrats terminés' : 'العقود المنتهية'}
+        </Button>
+      </Toolbar>
 
       {/* Alerte : nouvelles commandes du site web en attente d'acceptation */}
       <AnimatePresence>
         {pendingWebOrdersCount > 0 && (
           <motion.button
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
+            initial={{ opacity: 0, y: -10, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -8, scale: 0.98 }}
+            transition={springSoft}
+            whileHover={{ y: -2 }}
             onClick={() => setCurrentView('web-orders')}
-            className="w-full flex items-center gap-4 bg-gradient-to-r from-indigo-50 to-blue-50 border-2 border-indigo-200 hover:border-indigo-400 rounded-2xl px-5 py-4 text-left transition-all"
+            className="ds-panel ds-panel-violet w-full text-start flex items-center gap-4 cursor-pointer"
           >
             <motion.span
-              animate={{ scale: [1, 1.15, 1] }}
-              transition={{ duration: 1.5, repeat: Infinity }}
-              className="text-2xl"
+              // La cloche sonne tant que des commandes attendent : c'est la
+              // seule animation en boucle de l'écran, pour qu'elle compte.
+              animate={{ rotate: [0, -12, 10, -8, 0] }}
+              transition={{ duration: 1.6, repeat: Infinity, repeatDelay: 1.4 }}
+              className="ds-panel-icon"
             >
-              🔔
+              <Bell size={18} />
             </motion.span>
-            <div className="flex-1">
-              <p className="font-black text-indigo-800">
+            <div className="flex-1 min-w-0">
+              <p className="ds-panel-title">
                 {lang === 'fr'
                   ? `${pendingWebOrdersCount} nouvelle${pendingWebOrdersCount > 1 ? 's' : ''} commande${pendingWebOrdersCount > 1 ? 's' : ''} du site web`
                   : `${pendingWebOrdersCount} طلب جديد من الموقع`}
               </p>
-              <p className="text-indigo-600 text-sm font-medium">
+              <p className="ds-panel-text mt-1">
                 {lang === 'fr'
                   ? 'En attente de votre acceptation — cliquez pour les traiter'
                   : 'في انتظار موافقتك — انقر للمعالجة'}
               </p>
             </div>
-            <span className="px-4 py-2 bg-indigo-600 text-white font-bold rounded-xl text-sm whitespace-nowrap">
-              {lang === 'fr' ? 'Voir →' : 'عرض →'}
+            <span className="ds-btn ds-btn-fill ds-btn-primary h-9 px-3.5 text-xs gap-1.5 rounded-lg shrink-0 hidden sm:inline-flex">
+              {lang === 'fr' ? 'Voir' : 'عرض'}
+              <ArrowRight size={14} />
             </span>
           </motion.button>
         )}
       </AnimatePresence>
 
-      {/* Car Availability Filter */}
-      <motion.div
-        initial={{ opacity: 0, y: -10 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="flex items-center gap-3 flex-wrap bg-white p-5 rounded-2xl border border-saas-border shadow-sm"
-      >
-        <span className="font-bold text-saas-text-main text-sm uppercase tracking-wide">
-          {lang === 'fr' ? '🚗 Véhicules:' : '🚗 السيارات:'}
+      {/* Disponibilité du parc — second axe de lecture, distinct du statut
+          des réservations : on le nomme explicitement pour qu'on ne le
+          confonde pas avec les onglets ci-dessus. */}
+      <Toolbar>
+        <span className="ds-label flex items-center gap-1.5 shrink-0">
+          <CarIcon size={13} />
+          {lang === 'fr' ? 'Véhicules' : 'السيارات'}
         </span>
-        {(['all', 'disponible', 'louer'] as const).map((status) => (
-          <motion.button
-            key={status}
-            onClick={() => setCarAvailabilityFilter(status)}
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
-            className={`px-5 py-2.5 rounded-xl font-bold transition-all text-sm uppercase tracking-wide flex items-center gap-2 border-2 ${
-              carAvailabilityFilter === status
-                ? status === 'all'
-                  ? 'border-saas-primary-via bg-saas-primary-via/10 text-saas-primary-via shadow-lg shadow-saas-primary-via/20'
-                  : status === 'disponible'
-                  ? 'border-green-500 bg-green-50 text-green-700 shadow-lg shadow-green-500/20'
-                  : 'border-amber-500 bg-amber-50 text-amber-700 shadow-lg shadow-amber-500/20'
-                : 'border-saas-border bg-white text-saas-text-main hover:border-saas-primary-via'
-            }`}
-          >
-            {status === 'all' ? '📊 Tous' : status === 'disponible' ? '✅ Disponible' : '🔄 Loué'}
-          </motion.button>
-        ))}
-      </motion.div>
+        <SegmentedTabs
+          value={carAvailabilityFilter}
+          onChange={setCarAvailabilityFilter}
+          options={[
+            { value: 'all',        label: lang === 'fr' ? 'Tous' : 'الكل',            icon: LayoutGrid },
+            { value: 'disponible', label: lang === 'fr' ? 'Disponible' : 'متاحة',     icon: CircleCheck, count: cars.filter((c) => !rentedCarIds.has(c.id)).length },
+            { value: 'louer',      label: lang === 'fr' ? 'Loué' : 'مؤجرة',           icon: RefreshCw,   count: cars.filter((c) => rentedCarIds.has(c.id)).length },
+          ]}
+        />
+      </Toolbar>
 
       {/* Show Cars Grid when filtering by availability */}
       {carAvailabilityFilter !== 'all' && (
@@ -893,33 +828,24 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({ lang, isAuthLoading = 
           animate={{ opacity: 1, y: 0 }}
           className="space-y-6"
         >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <span className="text-3xl">
-                {carAvailabilityFilter === 'disponible' ? '✅' : '🔄'}
-              </span>
-              <div>
-                <h3 className="text-2xl font-black text-saas-text-main uppercase tracking-tighter">
-                  {carAvailabilityFilter === 'disponible' 
-                    ? (lang === 'fr' ? 'Voitures Disponibles' : 'السيارات المتاحة') 
-                    : (lang === 'fr' ? 'Voitures en Location' : 'السيارات المؤجرة')}
-                </h3>
-                <p className="text-saas-text-muted text-sm font-medium">
-                  {carAvailabilityFilter === 'disponible'
-                    ? (lang === 'fr' ? `${cars.filter(c => !rentedCarIds.has(c.id)).length} véhicules disponibles` : `${cars.filter(c => !rentedCarIds.has(c.id)).length} مركبة متاحة`)
-                    : (lang === 'fr' ? `${cars.filter(c => rentedCarIds.has(c.id)).length} véhicules actuellement loués` : `${cars.filter(c => rentedCarIds.has(c.id)).length} مركبة قيد الإيجار`)}
-                </p>
-              </div>
-            </div>
-            <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              onClick={() => setCarAvailabilityFilter('all')}
-              className="px-4 py-2 bg-saas-bg border border-saas-border rounded-xl hover:border-saas-primary-via text-saas-text-main font-bold transition-all"
-            >
-              ← {lang === 'fr' ? 'Retour' : 'رجوع'}
-            </motion.button>
-          </div>
+          <PageHeader
+            icon={carAvailabilityFilter === 'disponible' ? CircleCheck : RefreshCw}
+            title={
+              carAvailabilityFilter === 'disponible'
+                ? (lang === 'fr' ? 'Voitures disponibles' : 'السيارات المتاحة')
+                : (lang === 'fr' ? 'Voitures en location' : 'السيارات المؤجرة')
+            }
+            subtitle={
+              carAvailabilityFilter === 'disponible'
+                ? (lang === 'fr' ? `${cars.filter((c) => !rentedCarIds.has(c.id)).length} véhicules disponibles` : `${cars.filter((c) => !rentedCarIds.has(c.id)).length} مركبة متاحة`)
+                : (lang === 'fr' ? `${cars.filter((c) => rentedCarIds.has(c.id)).length} véhicules actuellement loués` : `${cars.filter((c) => rentedCarIds.has(c.id)).length} مركبة قيد الإيجار`)
+            }
+            actions={
+              <Button variant="outline" icon={ArrowLeft} onClick={() => setCarAvailabilityFilter('all')}>
+                {lang === 'fr' ? 'Retour' : 'رجوع'}
+              </Button>
+            }
+          />
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {(carAvailabilityFilter === 'disponible'

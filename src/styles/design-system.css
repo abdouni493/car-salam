@@ -594,6 +594,9 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  /* Sans ceci, un enfant trop large (le groupe d'onglets) impose sa taille
+     au conteneur et déborde de l'écran au lieu de défiler. */
+  min-width: 0;
   gap: 0.625rem;
   padding: 0.75rem;
   border-radius: var(--ds-r-lg);
@@ -642,7 +645,19 @@
   border-radius: var(--ds-r-md);
   background-color: var(--color-saas-bg);
   border: 1px solid var(--color-saas-border);
+  /* Quatre onglets chiffrés ne tiennent pas dans 390 px : sans ceci, le
+     dernier était coupé par le bord de l'écran et devenait inatteignable.
+     Le groupe défile donc de lui-même, et `max-width` l'empêche de pousser
+     la barre d'outils au-delà de la fenêtre. */
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  overscroll-behavior-x: contain;
 }
+.ds-seg::-webkit-scrollbar { display: none; }
+/* Les onglets ne se compriment pas : on préfère faire défiler que tronquer. */
+.ds-seg > .ds-seg-btn { flex: none; }
 .ds-seg-btn {
   position: relative;
   padding: 0.5rem 0.875rem;
@@ -724,6 +739,48 @@
   background-color: var(--color-saas-bg);
 }
 .ds-select { appearance: none; padding-right: 2.25rem; cursor: pointer; }
+
+/* ── Champ à icône ──
+   L'écran de connexion plaçait ses icônes en `left-4` avec un `pl-12` : en
+   arabe, l'icône se retrouvait par-dessus le texte. Tout est en logique
+   d'écriture ici (`inset-inline-start`, `padding-inline-start`), donc juste
+   dans les deux sens de lecture. */
+.ds-input-wrap { position: relative; display: block; }
+.ds-input-icon {
+  position: absolute;
+  inset-inline-start: 0.875rem;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--color-saas-text-muted);
+  transition: color 160ms var(--ease-enter);
+}
+.ds-input-wrap:focus-within .ds-input-icon { color: var(--color-saas-primary-via); }
+.ds-input-lead { padding-inline-start: 2.75rem; }
+.ds-input-trail { padding-inline-end: 2.75rem; }
+/* Bouton d'action dans le champ (œil du mot de passe) : cliquable, lui. */
+.ds-input-action {
+  position: absolute;
+  inset-inline-end: 0.625rem;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.875rem;
+  height: 1.875rem;
+  border-radius: 0.5rem;
+  color: var(--color-saas-text-muted);
+  transition: color 160ms var(--ease-enter), background-color 160ms var(--ease-enter);
+}
+.ds-input-action:hover {
+  color: var(--color-saas-primary-via);
+  background-color: color-mix(in srgb, var(--color-saas-primary-via) 10%, transparent);
+}
+.ds-input-action:focus-visible {
+  outline: 2px solid var(--color-saas-primary-via);
+  outline-offset: 1px;
+}
 
 .ds-field-hint { font-size: 0.6875rem; color: var(--color-saas-text-muted); opacity: 0.8; }
 .ds-field-error {
@@ -1359,6 +1416,121 @@
 }
 .ds-divider::before,
 .ds-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background-color: var(--color-saas-border);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   16b. ÉCRAN DE CONNEXION
+   ──────────────────────────────────────────────────────────────────────────
+   L'ancien fond empilait trois disques flous en `mix-blend-multiply`. Le
+   multiply assombrit : sur le noir du thème carbone il ne reste rien, et la
+   page était un rectangle vide. Ici le halo est peint en radial-gradient
+   avec la teinte de marque, donc visible sur clair COMME sur sombre, sans
+   dépendre d'un mode de fusion.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.ds-auth {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  overflow: hidden;
+  background-color: var(--color-saas-bg);
+}
+
+/* Halo de marque : deux foyers, en haut à gauche et en bas à droite. */
+.ds-auth::before {
+  content: '';
+  position: absolute;
+  inset: -20%;
+  pointer-events: none;
+  background:
+    radial-gradient(38rem 38rem at 18% 12%,
+      color-mix(in srgb, var(--color-saas-primary-via) 22%, transparent), transparent 70%),
+    radial-gradient(32rem 32rem at 84% 88%,
+      color-mix(in srgb, var(--color-saas-primary-start) 18%, transparent), transparent 70%);
+}
+
+/* Trame fine : donne une matière au vide sans ajouter de couleur. */
+.ds-auth::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--color-saas-text-muted) 10%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--color-saas-text-muted) 10%, transparent) 1px, transparent 1px);
+  background-size: 3.5rem 3.5rem;
+  /* La trame s'efface vers les bords : pas de bord net au milieu de l'écran. */
+  mask-image: radial-gradient(70% 70% at 50% 50%, #000, transparent);
+  -webkit-mask-image: radial-gradient(70% 70% at 50% 50%, #000, transparent);
+}
+
+.ds-auth-card {
+  position: relative;
+  z-index: 10;
+  width: 100%;
+  max-width: 26rem;
+  border-radius: var(--ds-r-xl);
+  padding: 2rem 1.75rem;
+  background-color: color-mix(in srgb, var(--color-saas-surface) 92%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--color-saas-border);
+  box-shadow: var(--ds-shadow-3);
+}
+
+/* Liseré de marque au sommet de la carte — le même geste que `ds-pagehead`. */
+.ds-auth-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  inset-inline: 15%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--color-saas-primary-via) 85%, transparent),
+    transparent
+  );
+}
+
+.ds-auth-title {
+  font-size: 1.75rem;
+  line-height: 1.1;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+  color: var(--color-saas-text-main);
+}
+.ds-auth-sub {
+  margin-top: 0.5rem;
+  font-size: 0.625rem;
+  font-weight: 800;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--color-saas-text-muted);
+}
+
+/* Séparateur « ou » entre la connexion et les actions secondaires. */
+.ds-auth-sep {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.625rem;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--color-saas-text-muted);
+}
+.ds-auth-sep::before,
+.ds-auth-sep::after {
   content: '';
   flex: 1;
   height: 1px;
