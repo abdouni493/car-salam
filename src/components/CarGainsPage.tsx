@@ -4,7 +4,9 @@ import {
   Calendar, TrendingUp, ChevronDown, Printer, Loader2, AlertCircle, Download,
   Clock, Handshake, Phone, User as UserIcon, Receipt, BarChart3,
   ArrowRight, Gauge, Coins, FileText, CarFront, Sparkles, AlertTriangle, Eye, EyeOff,
+  PiggyBank,
 } from 'lucide-react';
+import { PageHeader, Badge, LoadingState } from './ui';
 import { Language, Car, ReservationDetails, VehicleExpense } from '../types';
 import { isLongDuration, LONG_DURATION_FEE_DZD, LONG_DURATION_THRESHOLD_DAYS } from '../utils/longDurationFee';
 import { DatabaseService } from '../services/DatabaseService';
@@ -382,66 +384,39 @@ export const CarGainsPage: React.FC<CarGainsPageProps> = ({ lang }) => {
 
   return (
     <div className="space-y-6 pb-12">
-      {/* ── En-tête ─────────────────────────────────────────────────────── */}
-      <motion.div
-        initial={{ opacity: 0, y: 14 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="relative overflow-hidden rounded-3xl bg-slate-900 text-white shadow-xl"
-      >
-        <div className="absolute inset-0 bg-gradient-to-br from-emerald-700 via-teal-800 to-slate-900" />
-        <div
-          className="absolute inset-0 opacity-[0.08]"
-          style={{
-            backgroundImage:
-              'radial-gradient(circle at 18% 20%, #fff 0, transparent 42%), radial-gradient(circle at 82% 80%, #fff 0, transparent 38%)',
-          }}
-        />
-        <div className="relative flex flex-wrap items-center justify-between gap-5 p-6 sm:p-8">
-          <div className="flex items-center gap-4">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10 ring-1 ring-white/25">
-              <BarChart3 size={24} />
-            </div>
-            <div>
-              <h1 className="text-2xl font-black tracking-tight sm:text-3xl">
-                {T('Bénéfices par véhicule', 'أرباح المركبات', lang)}
-              </h1>
-              <p className="mt-1 text-sm text-emerald-100/80">
-                {T(
-                  'Gains, dépenses et bénéfice net de chaque voiture — avec le détail de chaque calcul',
-                  'الأرباح والمصاريف وصافي الربح لكل سيارة — مع تفصيل كل عملية حسابية',
-                  lang,
-                )}
-              </p>
-            </div>
-          </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3.5 py-2 text-[11px] font-bold uppercase tracking-wider ring-1 ring-white/20">
-            <Sparkles size={12} />
+      <PageHeader
+        icon={PiggyBank}
+        title={T('Bénéfices par véhicule', 'أرباح المركبات', lang)}
+        subtitle={T(
+          'Gains · dépenses · bénéfice net, avec le détail des calculs',
+          'الأرباح · المصاريف · صافي الربح مع تفصيل الحسابات',
+          lang
+        )}
+        meta={
+          <Badge tone="info" icon={CarFront}>
             {cars.length} {T('véhicules', 'مركبة', lang)}
-          </span>
-        </div>
-      </motion.div>
+          </Badge>
+        }
+      />
 
       {/* ── Étape 1 : choix du véhicule ─────────────────────────────────── */}
       <motion.section
         initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.05 }}
-        className="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-200 sm:p-6"
+        className="ds-section p-5 sm:p-6"
       >
         <div className="mb-4 flex items-center gap-2.5">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-teal-600 text-xs font-black text-white">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-saas-primary-via text-xs font-black text-white">
             1
           </span>
-          <h2 className="text-sm font-extrabold uppercase tracking-wide text-slate-700">
+          <h2 className="ds-section-title">
             {T('Choisir le véhicule', 'اختر المركبة', lang)}
           </h2>
         </div>
 
         {carsLoading ? (
-          <div className="flex items-center justify-center gap-2 py-10 text-sm font-semibold text-slate-400">
-            <Loader2 size={16} className="animate-spin" />
-            {T('Chargement de la flotte…', 'جارٍ تحميل الأسطول…', lang)}
-          </div>
+          <LoadingState message={T('Chargement de la flotte…', 'جارٍ تحميل الأسطول…', lang)} />
         ) : (
           <CarSelector
             cars={cars}

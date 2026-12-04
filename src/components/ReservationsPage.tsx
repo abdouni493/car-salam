@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
-  Eye, Edit, FileText, Printer, Search, X, ChevronDown,
-  TrendingUp, Users, AlertCircle, DollarSign, Calendar,
-  Loader2, Receipt
+  Eye, Edit, FileText, Calendar, Receipt, Mail, Wallet,
+  TrendingUp, Users, AlertCircle, FileSignature, Globe, Building2,
+  CalendarRange, CarFront, ArrowRight, Banknote,
 } from 'lucide-react';
 import { Language, ReservationDetails } from '../types';
 import { ReservationsService } from '../services/ReservationsService';
@@ -11,6 +11,14 @@ import { DatabaseService } from '../services/DatabaseService';
 import { ReservationDetailsView } from './ReservationDetailsView';
 import { EditReservationForm } from './EditReservationForm';
 import { PersonalizationModal } from './PlannerPage';
+import { SendContractModal } from './SendContractModal';
+import {
+  PageHeader, StatTile, StatRow, Toolbar, Card, CardGrid, GridItem,
+  EmptyState, LoadingState, Badge, SegmentedTabs, SearchField, Select,
+  Modal, Button, ActionIcon, ActionBar, Section,
+  staggerContainer, staggerItem, springSoft,
+} from './ui';
+import type { BadgeTone } from './ui';
 
 // ── helpers ─────────────────────────────────────────────────────────────────
 const T = (fr: string, ar: string, lang: Language) => lang === 'fr' ? fr : ar;
@@ -37,15 +45,17 @@ const calcPaid = (r: ReservationDetails): number => {
   return Math.max(0, (Number(r.totalPrice) || 0) - (Number(r.remainingPayment) || 0));
 };
 
-// ── Status badge ─────────────────────────────────────────────────────────────
-const STATUS_CLS: Record<string, string> = {
-  completed: 'bg-violet-100 text-violet-700 border-violet-200',
-  terminated: 'bg-violet-100 text-violet-700 border-violet-200',
-  active:    'bg-blue-100  text-blue-700  border-blue-200',
-  confirmed: 'bg-teal-100  text-teal-700  border-teal-200',
-  accepted:  'bg-indigo-100 text-indigo-700 border-indigo-200',
-  pending:   'bg-amber-100 text-amber-700 border-amber-200',
-  cancelled: 'bg-red-100   text-red-700   border-red-200',
+// ── Statuts ──────────────────────────────────────────────────────────────────
+// On ne stocke plus des classes Tailwind mais un TON du système : la pastille
+// est alors juste en clair comme en carbone, sans table de correspondance.
+const STATUS_TONE: Record<string, BadgeTone> = {
+  completed:  'violet',
+  terminated: 'violet',
+  active:     'info',
+  confirmed:  'success',
+  accepted:   'info',
+  pending:    'warning',
+  cancelled:  'danger',
 };
 const STATUS_LABEL: Record<string, { fr: string; ar: string }> = {
   completed: { fr: 'Terminée',  ar: 'منتهية'  },
@@ -102,6 +112,8 @@ export const ReservationsPage: React.FC<ReservationsPageProps> = ({ lang, isAuth
 
   // ── Print
   const [showPersonalization, setShowPersonalization] = useState<{ reservation: ReservationDetails; type: string } | null>(null);
+  // ── Envoi par email
+  const [showSendModal, setShowSendModal] = useState<ReservationDetails | null>(null);
 
   // ── Filters
   // 'all' par défaut : la page liste les locations TERMINÉES, dont presque aucune
@@ -117,9 +129,6 @@ export const ReservationsPage: React.FC<ReservationsPageProps> = ({ lang, isAuth
 
   // ── Debt modal
   const [showDebtModal, setShowDebtModal] = useState(false);
-
-  // ── Segmented control animation ref
-  const segRef = useRef<HTMLDivElement>(null);
 
   // ── Load
   useEffect(() => {
@@ -248,388 +257,373 @@ export const ReservationsPage: React.FC<ReservationsPageProps> = ({ lang, isAuth
   // Main list view
   // ─────────────────────────────────────────────────────────────────────────
   return (
-    <div className="space-y-8">
-      {/* ── En-tête ────────────────────────────────────────────────────────── */}
-      <motion.div
-        initial={{ opacity: 0, y: -12 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="bg-white rounded-2xl border border-saas-border p-8 shadow-sm"
-      >
-        <h1 className="text-3xl font-black text-saas-text-main tracking-tighter uppercase">
-          🧾 {T('Contrats', 'العقود', lang)}
-        </h1>
-        <p className="text-[10px] text-saas-primary-via font-bold uppercase tracking-[0.3em] mt-1">
-          {T('Réservations terminées · contrats clôturés', 'الحجوزات المنتهية · العقود المغلقة', lang)}
-        </p>
-      </motion.div>
-
-      {/* ── Filtres ────────────────────────────────────────────────────────── */}
-      <div className="flex flex-col lg:flex-row gap-4 items-start lg:items-center w-full">
-        {/* Segmented control période et dates personnalisées */}
-        <div className="flex flex-wrap items-center gap-3">
-          <div ref={segRef} className="relative flex bg-saas-bg border border-saas-border rounded-xl p-1 gap-0.5">
-            {PERIODS.map(p => (
-              <button
-                key={p.key}
-                onClick={() => setPeriod(p.key)}
-                className={`relative z-10 px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-all ${
-                  period === p.key
-                    ? 'bg-white shadow-sm text-saas-text-main border border-saas-border'
-                    : 'text-saas-text-muted hover:text-saas-text-main'
-                }`}
-              >
-                {p[lang]}
-              </button>
-            ))}
-          </div>
-
-          {/* Custom Date Inputs */}
-          <AnimatePresence>
-            {period === 'custom' && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
-              >
-                <div className="flex items-center gap-2 bg-white border border-saas-border rounded-xl px-3 py-2">
-                  <Calendar size={14} className="text-saas-text-muted" />
-                  <input
-                    type="date"
-                    value={customStartDate}
-                    onChange={e => setCustomStartDate(e.target.value)}
-                    className="bg-transparent border-none outline-none text-xs text-saas-text-main font-semibold"
-                  />
-                </div>
-                <span className="text-saas-text-muted text-xs font-bold text-center">→</span>
-                <div className="flex items-center gap-2 bg-white border border-saas-border rounded-xl px-3 py-2">
-                  <Calendar size={14} className="text-saas-text-muted" />
-                  <input
-                    type="date"
-                    value={customEndDate}
-                    onChange={e => setCustomEndDate(e.target.value)}
-                    className="bg-transparent border-none outline-none text-xs text-saas-text-main font-semibold"
-                  />
-                </div>
-              </motion.div>
+    <div className="space-y-5">
+      {/* ══ EN-TÊTE ════════════════════════════════════════════════════════ */}
+      <PageHeader
+        icon={FileSignature}
+        title={T('Contrats', 'العقود', lang)}
+        subtitle={T(
+          'Réservations terminées · contrats clôturés',
+          'الحجوزات المنتهية · العقود المغلقة',
+          lang
+        )}
+        meta={
+          <>
+            <Badge tone="violet" icon={FileSignature}>
+              {filteredReservations.length} {T('contrats', 'عقود', lang)}
+            </Badge>
+            {totalReste > 0 && (
+              <Badge tone="warning" icon={AlertCircle} pulse>
+                {fmt(totalReste)} DZD {T('à encaisser', 'للتحصيل', lang)}
+              </Badge>
             )}
-          </AnimatePresence>
-        </div>
+          </>
+        }
+      />
 
-        {/* Recherche */}
-        <div className="relative flex-1 min-w-0 max-w-xs">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-saas-text-muted" size={16} />
-          <input
-            type="text"
-            placeholder={T('Client, véhicule, immatriculation…', 'عميل، مركبة، رقم لوحة…', lang)}
-            value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-4 py-2.5 bg-white border border-saas-border rounded-xl text-sm outline-none focus:border-saas-primary-via transition-all"
-          />
-        </div>
+      {/* ══ INDICATEURS ════════════════════════════════════════════════════
+          Trois chiffres, pas plus : encaissé, volume, impayé. Le troisième
+          est cliquable — c'est le seul sur lequel on peut agir. */}
+      <StatRow cols={3}>
+        <StatTile
+          index={0}
+          tone="success"
+          icon={TrendingUp}
+          value={fmt(totalGains)}
+          unit="DZD"
+          label={T('Total encaissé', 'إجمالي المحصّل', lang)}
+        />
+        <StatTile
+          index={1}
+          tone="info"
+          icon={Users}
+          value={periodReservations.length}
+          label={T('Contrats terminés · période', 'عقود منتهية · الفترة', lang)}
+        />
+        <StatTile
+          index={2}
+          tone="warning"
+          icon={AlertCircle}
+          value={fmt(totalReste)}
+          unit="DZD"
+          label={T('Total des restes', 'إجمالي الديون', lang)}
+          hint={
+            debtReservations.length > 0
+              ? T(
+                  `${debtReservations.length} contrat(s) — cliquer pour le détail`,
+                  `${debtReservations.length} عقد — اضغط للتفاصيل`,
+                  lang
+                )
+              : T('Tout est réglé', 'كل شيء مسدد', lang)
+          }
+          onClick={() => setShowDebtModal(true)}
+        />
+      </StatRow>
 
-        {/* Filtre par origine (site web / agence) */}
-        <select
+      {/* ══ FILTRES ════════════════════════════════════════════════════════ */}
+      <Toolbar>
+        <SegmentedTabs
+          value={period}
+          onChange={setPeriod}
+          options={PERIODS.map(p => ({ value: p.key, label: p[lang] }))}
+        />
+
+        {/* Les bornes personnalisées n'apparaissent que si on les a demandées :
+            elles se déplient à la place du vide, sans décaler la barre. */}
+        <AnimatePresence>
+          {period === 'custom' && (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, width: 0 }}
+              animate={{ opacity: 1, scale: 1, width: 'auto' }}
+              exit={{ opacity: 0, scale: 0.96, width: 0 }}
+              transition={springSoft}
+              className="flex items-center gap-2 overflow-hidden"
+            >
+              <div className="flex items-center gap-2 ds-well px-3 py-2">
+                <Calendar size={14} className="text-saas-text-muted shrink-0" />
+                <input
+                  type="date"
+                  value={customStartDate}
+                  onChange={e => setCustomStartDate(e.target.value)}
+                  className="bg-transparent border-none outline-none text-xs text-saas-text-main font-semibold"
+                />
+              </div>
+              <ArrowRight size={13} className="text-saas-text-muted shrink-0 rtl:rotate-180" />
+              <div className="flex items-center gap-2 ds-well px-3 py-2">
+                <Calendar size={14} className="text-saas-text-muted shrink-0" />
+                <input
+                  type="date"
+                  value={customEndDate}
+                  onChange={e => setCustomEndDate(e.target.value)}
+                  className="bg-transparent border-none outline-none text-xs text-saas-text-main font-semibold"
+                />
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <SearchField
+          value={searchQuery}
+          onChange={setSearchQuery}
+          placeholder={T('Client, véhicule, immatriculation…', 'عميل، مركبة، رقم لوحة…', lang)}
+          className="flex-1 min-w-[12rem] max-w-xs"
+        />
+
+        <Select
           value={filterSource}
           onChange={e => setFilterSource(e.target.value as 'all' | 'website' | 'agency')}
-          className="px-4 py-2.5 bg-white border border-saas-border rounded-xl text-sm font-bold text-saas-text-main outline-none focus:border-saas-primary-via transition-all cursor-pointer"
+          className="w-auto min-w-[10rem]"
           title={T('Filtrer par origine', 'تصفية حسب المصدر', lang)}
         >
           <option value="all">{T('Toutes origines', 'كل المصادر', lang)}</option>
-          <option value="website">{T('🌐 Site web', '🌐 الموقع', lang)}</option>
-          <option value="agency">{T('🏢 Agence', '🏢 الوكالة', lang)}</option>
-        </select>
+          <option value="website">{T('Site web', 'الموقع', lang)}</option>
+          <option value="agency">{T('Agence', 'الوكالة', lang)}</option>
+        </Select>
+      </Toolbar>
 
-        {/* Statut badge — toujours "Terminée" */}
-        <div className="px-4 py-2.5 bg-violet-50 border border-violet-200 rounded-xl text-xs font-black text-violet-700 uppercase tracking-wider">
-          ✅ {T('Terminées', 'منتهية', lang)}
-        </div>
-      </div>
-
-      {/* ── Cartes stats ───────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {/* Carte 1 — Total gains */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0 }}
-          className="glass-card border border-emerald-100 bg-emerald-50 p-6 flex items-start gap-4"
-        >
-          <div className="p-3 bg-emerald-100 rounded-xl flex-shrink-0">
-            <TrendingUp className="text-emerald-600" size={22} />
-          </div>
-          <div>
-            <p className="text-2xl font-black text-emerald-700">{fmt(totalGains)}</p>
-            <p className="text-[9px] font-bold uppercase tracking-widest text-emerald-500 mt-0.5">
-              {T('Total encaissé · DZD', 'إجمالي المحصّل · د.ج', lang)}
-            </p>
-          </div>
-        </motion.div>
-
-        {/* Carte 2 — Nombre */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }}
-          className="glass-card border border-blue-100 bg-blue-50 p-6 flex items-start gap-4"
-        >
-          <div className="p-3 bg-blue-100 rounded-xl flex-shrink-0">
-            <Users className="text-blue-600" size={22} />
-          </div>
-          <div>
-            <p className="text-2xl font-black text-blue-700">{periodReservations.length}</p>
-            <p className="text-[9px] font-bold uppercase tracking-widest text-blue-500 mt-0.5">
-              {T('Contrats terminés · période', 'عقود منتهية · الفترة', lang)}
-            </p>
-          </div>
-        </motion.div>
-
-        {/* Carte 3 — Total restes (cliquable) */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
-          whileHover={{ scale: 1.01 }}
-          onClick={() => setShowDebtModal(true)}
-          className="glass-card border border-amber-100 bg-amber-50 p-6 flex items-start gap-4 cursor-pointer hover:shadow-md transition-shadow"
-        >
-          <div className="p-3 bg-amber-100 rounded-xl flex-shrink-0">
-            <AlertCircle className="text-amber-600" size={22} />
-          </div>
-          <div>
-            <p className="text-2xl font-black text-amber-700">{fmt(totalReste)}</p>
-            <p className="text-[9px] font-bold uppercase tracking-widest text-amber-500 mt-0.5">
-              {T('Total des restes · DZD (cliquer)', 'إجمالي الديون · د.ج (اضغط)', lang)}
-            </p>
-          </div>
-        </motion.div>
-      </div>
-
-      {/* ── Tableau ────────────────────────────────────────────────────────── */}
+      {/* ══ LISTE ══════════════════════════════════════════════════════════
+          Des CARTES et non un tableau : un contrat porte sept informations
+          de nature différente (personne, véhicule, dates, trois montants,
+          état) que des colonnes serrées rendaient illisibles sur un
+          portable, et qui tiennent ici dans un bloc hiérarchisé. */}
       {isLoading ? (
-        <div className="flex items-center justify-center py-24 bg-white rounded-2xl border border-saas-border">
-          <div className="flex flex-col items-center gap-4">
-            <Loader2 className="animate-spin text-saas-primary-via" size={32} />
-            <p className="text-saas-text-muted font-medium text-sm">
-              {T('Chargement des réservations…', 'جاري تحميل الحجوزات…', lang)}
-            </p>
-          </div>
-        </div>
+        <LoadingState message={T('Chargement des contrats…', 'جاري تحميل العقود…', lang)} />
       ) : filteredReservations.length === 0 ? (
-        <div className="flex items-center justify-center py-24 bg-white rounded-2xl border-2 border-dashed border-saas-border">
-          <div className="text-center">
-            <span className="text-6xl opacity-20 block mb-4">🧾</span>
-            <p className="text-saas-text-muted font-bold uppercase text-sm tracking-wider">
-              {T('Aucun contrat terminé sur cette période', 'لا توجد عقود منتهية في هذه الفترة', lang)}
-            </p>
-          </div>
-        </div>
+        <EmptyState
+          icon={FileSignature}
+          title={T('Aucun contrat terminé', 'لا توجد عقود منتهية', lang)}
+          message={T(
+            'Aucun contrat ne correspond à cette période ou à cette recherche. Élargissez le filtre de dates.',
+            'لا يوجد عقد يطابق هذه الفترة أو هذا البحث. وسّع تصفية التواريخ.',
+            lang
+          )}
+        />
       ) : (
-        <div className="bg-white rounded-2xl border border-saas-border shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-sm">
-              <thead>
-                <tr className="border-b border-saas-border bg-saas-bg">
-                  {[
-                    T('Client', 'العميل', lang),
-                    T('Véhicule', 'المركبة', lang),
-                    T('Période', 'الفترة', lang),
-                    T('Total', 'الإجمالي', lang),
-                    T('Payé', 'المدفوع', lang),
-                    T('Reste', 'المتبقي', lang),
-                    T('Statut', 'الحالة', lang),
-                    T('Actions', 'إجراءات', lang),
-                  ].map((h, i) => (
-                    <th key={i} className="px-4 py-3 text-left text-[9px] font-black text-saas-text-muted uppercase tracking-widest whitespace-nowrap">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                <AnimatePresence initial={false}>
-                  {filteredReservations.map((r, idx) => {
-                    const paid    = calcPaid(r);
-                    const reste   = Number(r.remainingPayment) || 0;
-                    const sClass  = STATUS_CLS[r.status] || 'bg-gray-100 text-gray-600 border-gray-200';
-                    const sLabel  = STATUS_LABEL[r.status]?.[lang] || r.status;
-                    return (
-                      <motion.tr
-                        key={r.id}
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0 }}
-                        transition={{ delay: idx * 0.02 }}
-                        whileHover={{ backgroundColor: '#f8fafc' }}
-                        className={`border-b border-saas-border last:border-0 transition-colors ${idx % 2 === 0 ? '' : 'bg-saas-bg/40'}`}
-                      >
-                        {/* Client */}
-                        <td className="px-4 py-3 font-semibold text-saas-text-main whitespace-nowrap">
-                          <div className="flex items-center gap-2">
-                            <span>{r.client ? `${r.client.firstName} ${r.client.lastName}` : '—'}</span>
-                            <span className={`text-[9px] font-black px-2 py-0.5 rounded-md ${
-                              r.source === 'website' ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-600'
-                            }`}>
-                              {r.source === 'website'
-                                ? (lang === 'fr' ? '🌐 Site' : '🌐 موقع')
-                                : (lang === 'fr' ? '🏢 Agence' : '🏢 وكالة')}
-                            </span>
-                          </div>
-                          <div className="text-[10px] text-saas-text-muted font-normal">{r.client?.phone || ''}</div>
-                        </td>
-                        {/* Véhicule */}
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <span className="font-bold text-saas-text-main">{r.car?.brand} {r.car?.model}</span>
-                          <div className="text-[10px] text-saas-primary-via font-bold">{r.car?.registration}</div>
-                        </td>
-                        {/* Période */}
-                        <td className="px-4 py-3 whitespace-nowrap text-xs text-saas-text-muted">
-                          <div>{fmtDate(r.step1?.departureDate || '')}</div>
-                          <div>→ {fmtDate(r.step1?.returnDate || '')}</div>
-                        </td>
-                        {/* Total */}
-                        <td className="px-4 py-3 font-black text-saas-text-main whitespace-nowrap">
-                          {fmt(r.totalPrice)} <span className="text-[9px] font-normal text-saas-text-muted">DZD</span>
-                        </td>
-                        {/* Payé */}
-                        <td className="px-4 py-3 font-bold text-emerald-600 whitespace-nowrap">
-                          {fmt(paid)} <span className="text-[9px] font-normal text-saas-text-muted">DZD</span>
-                        </td>
-                        {/* Reste */}
-                        <td className="px-4 py-3 font-bold whitespace-nowrap">
-                          <span className={reste > 0 ? 'text-amber-600' : 'text-emerald-500'}>
-                            {fmt(reste)} <span className="text-[9px] font-normal text-saas-text-muted">DZD</span>
-                          </span>
-                        </td>
-                        {/* Statut */}
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <span className={`text-[9px] font-black px-2.5 py-1 rounded-lg border ${sClass}`}>
-                            {sLabel}
-                          </span>
-                        </td>
-                        {/* Actions */}
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <div className="flex items-center gap-1">
-                            {/* Voir */}
-                            <ActionBtn
-                              icon={<Eye size={14} />}
-                              label={T('Voir', 'عرض', lang)}
-                              color="text-blue-600 hover:bg-blue-50"
-                              onClick={() => handleViewDetails(r)}
-                            />
-                            {/* Modifier */}
-                            <ActionBtn
-                              icon={<Edit size={14} />}
-                              label={T('Modifier', 'تعديل', lang)}
-                              color="text-amber-600 hover:bg-amber-50"
-                              onClick={() => handleEdit(r)}
-                            />
-                            {/* Contrat */}
-                            <ActionBtn
-                              icon={<FileText size={14} />}
-                              label={T('Contrat', 'عقد', lang)}
-                              color="text-indigo-600 hover:bg-indigo-50"
-                              onClick={() => setShowPersonalization({ reservation: r, type: 'contract' })}
-                            />
-                            {/* Facture */}
-                            <ActionBtn
-                              icon={<Receipt size={14} />}
-                              label={T('Facture', 'فاتورة', lang)}
-                              color="text-emerald-600 hover:bg-emerald-50"
-                              onClick={() => setShowPersonalization({ reservation: r, type: 'invoice' })}
-                            />
-                          </div>
-                        </td>
-                      </motion.tr>
-                    );
-                  })}
-                </AnimatePresence>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+        <CardGrid cols={3}>
+          {filteredReservations.map((r) => {
+            const paid = calcPaid(r);
+            const reste = Number(r.remainingPayment) || 0;
+            const total = Number(r.totalPrice) || 0;
+            // Part réglée, bornée à 100 % : un acompte supérieur au total
+            // (régularisation) ne doit pas faire déborder la jauge.
+            const paidRatio = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 100;
+            const fromWeb = r.source === 'website';
 
-      {/* ── Modal : restes impayés ────────────────────────────────────────── */}
-      <AnimatePresence>
-        {showDebtModal && (
-          <motion.div
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
-          >
-            <motion.div
-              initial={{ scale: 0.95, y: 16 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.95, y: 16 }}
-              className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden"
-            >
-              {/* Header */}
-              <div className="flex items-center justify-between px-6 py-4 border-b border-saas-border bg-amber-50">
-                <div>
-                  <h3 className="font-black text-amber-900 text-lg">
-                    {T('Réservations impayées', 'الحجوزات غير المسددة', lang)}
-                  </h3>
-                  <p className="text-xs text-amber-700 font-medium mt-0.5">
-                    {debtReservations.length} {T('réservation(s)', 'حجز/حجوزات', lang)}
-                    {' · '}
-                    {T('Total : ', 'الإجمالي: ', lang)}{fmt(totalReste)} DZD
-                  </p>
-                </div>
-                <button onClick={() => setShowDebtModal(false)}
-                  className="p-2 hover:bg-amber-100 rounded-lg transition-colors">
-                  <X size={20} className="text-amber-700" />
-                </button>
-              </div>
-
-              {/* List */}
-              <div className="overflow-y-auto max-h-[60vh] divide-y divide-saas-border">
-                {debtReservations.length === 0 ? (
-                  <div className="py-10 text-center text-saas-text-muted">
-                    {T('Aucun reste à payer 🎉', 'لا توجد ديون متبقية 🎉', lang)}
+            return (
+              <GridItem key={r.id}>
+                <Card className="h-full overflow-hidden">
+                  {/* ── Bandeau : qui, et d'où vient le contrat ── */}
+                  <div className="p-4 flex items-start gap-3 border-b border-saas-border">
+                    <span className="w-10 h-10 rounded-xl bg-saas-bg border border-saas-border flex items-center justify-center shrink-0 text-saas-primary-via font-black text-sm">
+                      {(r.client?.firstName?.[0] || '?').toUpperCase()}
+                      {(r.client?.lastName?.[0] || '').toUpperCase()}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-bold text-saas-text-main truncate leading-tight">
+                        {r.client ? `${r.client.firstName} ${r.client.lastName}` : '—'}
+                      </p>
+                      <p className="text-[11px] text-saas-text-muted truncate mt-0.5" dir="ltr">
+                        {r.client?.phone || '—'}
+                      </p>
+                    </div>
+                    <Badge tone={fromWeb ? 'info' : 'neutral'} icon={fromWeb ? Globe : Building2}>
+                      {fromWeb ? T('Site', 'موقع', lang) : T('Agence', 'وكالة', lang)}
+                    </Badge>
                   </div>
-                ) : (
-                  debtReservations.map(r => (
-                    <div key={r.id} className="px-6 py-4 flex items-center justify-between gap-4">
-                      <div className="min-w-0">
-                        <p className="font-bold text-saas-text-main truncate">
-                          {r.client ? `${r.client.firstName} ${r.client.lastName}` : '—'}
-                        </p>
-                        <p className="text-xs text-saas-text-muted truncate">
-                          {r.car?.brand} {r.car?.model} · {r.car?.registration}
-                        </p>
-                        <p className="text-xs text-saas-text-muted">
-                          {fmtDate(r.step1?.departureDate || '')} → {fmtDate(r.step1?.returnDate || '')}
-                        </p>
+
+                  {/* ── Véhicule et période ── */}
+                  <div className="p-4 space-y-3">
+                    <div className="flex items-center gap-2.5">
+                      <CarFront size={15} className="text-saas-text-muted shrink-0" />
+                      <span className="font-bold text-sm text-saas-text-main truncate">
+                        {r.car?.brand} {r.car?.model}
+                      </span>
+                      <span className="ms-auto text-[10px] font-black uppercase tracking-wider text-saas-primary-via shrink-0" dir="ltr">
+                        {r.car?.registration || '—'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2.5 text-xs text-saas-text-muted">
+                      <CalendarRange size={15} className="shrink-0" />
+                      <span>{fmtDate(r.step1?.departureDate || '')}</span>
+                      <ArrowRight size={11} className="shrink-0 rtl:rotate-180" />
+                      <span>{fmtDate(r.step1?.returnDate || '')}</span>
+                    </div>
+
+                    {/* ── Argent : total, payé, reste ── */}
+                    <div className="ds-well p-3 space-y-2.5">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-[10px] font-black uppercase tracking-widest text-saas-text-muted">
+                          {T('Total', 'الإجمالي', lang)}
+                        </span>
+                        <span className="font-display font-black text-lg text-saas-text-main ds-num">
+                          {fmt(total)}{' '}
+                          <span className="text-[10px] font-bold text-saas-text-muted">DZD</span>
+                        </span>
                       </div>
-                      <div className="flex items-center gap-3 flex-shrink-0">
-                        <div className="text-right">
-                          <p className="text-xs text-saas-text-muted">{T('Total', 'الإجمالي', lang)}</p>
-                          <p className="font-black text-saas-text-main text-sm">{fmt(r.totalPrice)} DZD</p>
-                        </div>
-                        <div className="text-right">
-                          <p className="text-xs text-saas-text-muted">{T('Reste', 'المتبقي', lang)}</p>
-                          <p className="font-black text-amber-600 text-sm">{fmt(Number(r.remainingPayment))} DZD</p>
-                        </div>
-                        <button
-                          onClick={() => { setShowDebtModal(false); handleViewDetails(r); }}
-                          className="p-2 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-lg transition-colors"
-                          title={T('Voir la réservation', 'عرض الحجز', lang)}
+
+                      {/* Jauge d'encaissement : la couleur dit l'état avant
+                          même qu'on lise les chiffres. */}
+                      <div className="h-1.5 rounded-full bg-saas-border overflow-hidden">
+                        <motion.div
+                          initial={{ width: 0 }}
+                          animate={{ width: `${paidRatio}%` }}
+                          transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1], delay: 0.15 }}
+                          className={`h-full rounded-full ${
+                            reste > 0
+                              ? 'bg-gradient-to-r from-amber-400 to-amber-500'
+                              : 'bg-gradient-to-r from-emerald-400 to-emerald-500'
+                          }`}
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-bold text-emerald-600 ds-num">
+                          {T('Payé', 'المدفوع', lang)} {fmt(paid)}
+                        </span>
+                        <span
+                          className={`font-bold ds-num ${
+                            reste > 0 ? 'text-amber-600' : 'text-saas-text-muted'
+                          }`}
                         >
-                          <Eye size={15} />
-                        </button>
+                          {T('Reste', 'المتبقي', lang)} {fmt(reste)}
+                        </span>
                       </div>
                     </div>
-                  ))
-                )}
-              </div>
+                  </div>
 
-              {/* Footer total */}
-              {debtReservations.length > 0 && (
-                <div className="px-6 py-3 bg-amber-50 border-t border-amber-100 flex justify-between items-center">
-                  <span className="text-xs font-bold text-amber-700 uppercase tracking-wider">
-                    {T('Total restant à encaisser', 'إجمالي المتبقي للتحصيل', lang)}
-                  </span>
-                  <span className="font-black text-amber-800 text-lg">{fmt(totalReste)} DZD</span>
-                </div>
+                  {/* ══ ACTIONS ══════════════════════════════════════════════
+                      Rangées dans un rail unique, teintées par INTENTION :
+                      bleu pour consulter, ambre pour modifier, indigo pour
+                      imprimer, cyan pour envoyer. La couleur dit le geste,
+                      l'infobulle le confirme. */}
+                  <div className="mt-auto p-3 pt-0 flex items-center justify-between gap-2">
+                    <span className="min-w-0">
+                      <Badge tone={STATUS_TONE[r.status] || 'neutral'}>
+                        {STATUS_LABEL[r.status]?.[lang] || r.status}
+                      </Badge>
+                    </span>
+
+                    <ActionBar>
+                      <ActionIcon
+                        icon={Eye}
+                        tone="view"
+                        label={T('Voir le détail', 'عرض التفاصيل', lang)}
+                        onClick={() => handleViewDetails(r)}
+                      />
+                      <ActionIcon
+                        icon={Edit}
+                        tone="edit"
+                        label={T('Modifier', 'تعديل', lang)}
+                        onClick={() => handleEdit(r)}
+                      />
+                      <ActionIcon
+                        icon={FileText}
+                        tone="contract"
+                        label={T('Imprimer le contrat', 'طباعة العقد', lang)}
+                        onClick={() => setShowPersonalization({ reservation: r, type: 'contract' })}
+                      />
+                      <ActionIcon
+                        icon={Receipt}
+                        tone="invoice"
+                        label={T('Imprimer la facture', 'طباعة الفاتورة', lang)}
+                        onClick={() => setShowPersonalization({ reservation: r, type: 'invoice' })}
+                      />
+                      <ActionIcon
+                        icon={Mail}
+                        tone="mail"
+                        label={T('Envoyer par email', 'إرسال بالبريد', lang)}
+                        onClick={() => setShowSendModal(r)}
+                      />
+                    </ActionBar>
+                  </div>
+                </Card>
+              </GridItem>
+            );
+          })}
+        </CardGrid>
+      )}
+
+      {/* ══ FENÊTRE : LES IMPAYÉS ══════════════════════════════════════════ */}
+      <Modal
+        open={showDebtModal}
+        onClose={() => setShowDebtModal(false)}
+        tone="warning"
+        size="lg"
+        icon={Wallet}
+        title={T('Restes à encaisser', 'المبالغ المتبقية', lang)}
+        subtitle={`${debtReservations.length} ${T('contrat(s)', 'عقد', lang)} · ${fmt(totalReste)} DZD`}
+        bodyClassName="!p-0"
+        footer={
+          debtReservations.length > 0 ? (
+            <div className="flex items-center justify-between w-full gap-3">
+              <span className="text-[10px] font-black uppercase tracking-widest text-saas-text-muted">
+                {T('Total restant', 'الإجمالي المتبقي', lang)}
+              </span>
+              <span className="font-display font-black text-xl text-amber-600 ds-num">
+                {fmt(totalReste)} DZD
+              </span>
+            </div>
+          ) : undefined
+        }
+      >
+        {debtReservations.length === 0 ? (
+          <div className="py-12">
+            <EmptyState
+              icon={Banknote}
+              title={T('Aucun reste à payer', 'لا توجد ديون متبقية', lang)}
+              message={T(
+                'Tous les contrats de la période sont intégralement réglés.',
+                'جميع عقود الفترة مسددة بالكامل.',
+                lang
               )}
-            </motion.div>
+            />
+          </div>
+        ) : (
+          <motion.div
+            variants={staggerContainer}
+            initial="hidden"
+            animate="visible"
+            className="divide-y divide-saas-border"
+          >
+            {debtReservations.map(r => (
+              <motion.div
+                key={r.id}
+                variants={staggerItem}
+                className="px-5 py-3.5 flex items-center justify-between gap-4 hover:bg-saas-bg transition-colors"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="font-bold text-saas-text-main truncate text-sm">
+                    {r.client ? `${r.client.firstName} ${r.client.lastName}` : '—'}
+                  </p>
+                  <p className="text-xs text-saas-text-muted truncate mt-0.5">
+                    {r.car?.brand} {r.car?.model} · {r.car?.registration}
+                  </p>
+                  <p className="text-[11px] text-saas-text-muted mt-0.5">
+                    {fmtDate(r.step1?.departureDate || '')} → {fmtDate(r.step1?.returnDate || '')}
+                  </p>
+                </div>
+                <div className="text-end shrink-0">
+                  <p className="text-[9px] font-black uppercase tracking-widest text-saas-text-muted">
+                    {T('Reste', 'المتبقي', lang)}
+                  </p>
+                  <p className="font-display font-black text-amber-600 ds-num">
+                    {fmt(Number(r.remainingPayment))}
+                  </p>
+                </div>
+                <ActionIcon
+                  icon={Eye}
+                  tone="view"
+                  label={T('Voir la réservation', 'عرض الحجز', lang)}
+                  onClick={() => { setShowDebtModal(false); handleViewDetails(r); }}
+                />
+              </motion.div>
+            ))}
           </motion.div>
         )}
-      </AnimatePresence>
+      </Modal>
 
-      {/* ── PersonalizationModal (contrat / facture) ─────────────────────── */}
+      {/* ══ FENÊTRE : IMPRESSION (contrat / facture) ═══════════════════════ */}
       <AnimatePresence>
         {showPersonalization && (
           <PersonalizationModal
@@ -648,22 +642,17 @@ export const ReservationsPage: React.FC<ReservationsPageProps> = ({ lang, isAuth
           />
         )}
       </AnimatePresence>
+
+      {/* ══ FENÊTRE : ENVOI PAR EMAIL ══════════════════════════════════════ */}
+      <AnimatePresence>
+        {showSendModal && (
+          <SendContractModal
+            lang={lang}
+            reservation={showSendModal}
+            onClose={() => setShowSendModal(null)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 };
-
-// ── ActionBtn helper ──────────────────────────────────────────────────────────
-const ActionBtn: React.FC<{
-  icon: React.ReactNode;
-  label: string;
-  color: string;
-  onClick: () => void;
-}> = ({ icon, label, color, onClick }) => (
-  <button
-    onClick={onClick}
-    title={label}
-    className={`p-1.5 rounded-lg transition-colors ${color}`}
-  >
-    {icon}
-  </button>
-);

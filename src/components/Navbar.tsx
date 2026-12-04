@@ -20,12 +20,16 @@ export const Navbar: React.FC<NavbarProps> = ({ user, lang, setLang, toggleSideb
   return (
     <header className="h-16 sm:h-20 bg-white/80 backdrop-blur-md border-b border-saas-border px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sticky top-0 z-40">
       <div className="flex items-center gap-2 sm:gap-6 min-w-0">
-        <button 
+        {/* Visible sur TOUS les formats : la barre latérale peut désormais être
+            replipliée sur grand écran (bouton « masquer » dans son en-tête),
+            il faut donc pouvoir la rouvrir d'ici. */}
+        <button
           onClick={toggleSidebar}
-          className="p-2.5 rounded-xl hover:bg-saas-bg text-saas-text-muted transition-colors border border-saas-border shadow-sm lg:hidden shrink-0"
+          className="ds-btn ds-btn-outline h-10 w-10 !px-0 rounded-xl shrink-0"
           aria-label="Menu"
+          title={lang === 'fr' ? 'Afficher / masquer le menu' : 'إظهار / إخفاء القائمة'}
         >
-          <Menu size={20} />
+          <Menu size={19} />
         </button>
         
         <div className="hidden md:flex items-center gap-3 bg-saas-bg px-4 py-2 rounded-xl border border-saas-border md:w-64 lg:w-80 group focus-within:border-saas-primary-via focus-within:ring-2 focus-within:ring-saas-primary-via/10 transition-all">

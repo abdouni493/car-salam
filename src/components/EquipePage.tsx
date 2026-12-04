@@ -8,7 +8,10 @@ import { WorkerAdvanceModal } from './WorkerAdvanceModal';
 import { WorkerAbsenceModal } from './WorkerAbsenceModal';
 import { WorkerHistoryModal } from './WorkerHistoryModal';
 import { ConfirmModal } from './ConfirmModal';
-import { Plus, Search, Loader2 } from 'lucide-react';
+import { Plus, Search, Loader2, UserCog, AlertTriangle, RefreshCw } from 'lucide-react';
+import {
+  PageHeader, Toolbar, SearchField, Button, Badge, Notice, EmptyState, LoadingState,
+} from './ui';
 import { motion, AnimatePresence } from 'motion/react';
 import { DatabaseService } from '../services/DatabaseService';
 
@@ -143,94 +146,76 @@ export const EquipePage: React.FC<EquipePageProps> = ({ lang }) => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-saas-bg via-saas-bg-light to-saas-bg p-4 sm:p-6">
-      <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <motion.div
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-8"
-        >
-          <h1 className="text-4xl font-black uppercase tracking-tighter text-saas-text-main mb-2 flex items-center gap-3">
-            👥 {lang === 'fr' ? 'Équipe' : 'الفريق'}
-          </h1>
-          <p className="text-saas-text-muted text-sm font-bold uppercase tracking-widest">
-            {lang === 'fr' ? 'Gestion des travailleurs' : 'إدارة العمال'}
-          </p>
-        </motion.div>
-
-        {/* Error Display */}
-        {error && (
-          <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="mb-6 bg-red-50 border border-red-200 rounded-2xl p-4 flex items-center justify-between"
-          >
-            <div className="flex items-center gap-3">
-              <div className="text-red-500">⚠️</div>
-              <p className="text-red-700 font-medium">{error}</p>
-            </div>
-            {error.includes('Session expirée') && (
-              <button
-                onClick={() => window.location.reload()}
-                className="btn-saas-primary text-sm px-4 py-2"
-              >
-                {lang === 'fr' ? 'Se reconnecter' : 'إعادة الاتصال'}
-              </button>
-            )}
-          </motion.div>
-        )}
-
-        {/* Controls */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className="mb-8 flex flex-col sm:flex-row gap-4"
-        >
-          <div className="flex-1 relative">
-            <Search size={20} className="absolute left-3 top-1/2 -translate-y-1/2 text-saas-text-muted" />
-            <input
-              type="text"
-              placeholder={lang === 'fr' ? 'Rechercher un travailleur...' : 'ابحث عن عامل...'}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-10 pr-4 py-3 bg-white rounded-xl border border-saas-border focus:outline-none focus:border-saas-primary-via focus:ring-2 focus:ring-saas-primary-via/20 transition-all"
-            />
-          </div>
-          <button
+    /* La page vit DANS le <main> de l'application, qui porte déjà son fond et
+       ses marges : le `min-h-screen` + dégradé d'origine créait un second
+       fond, décalé de celui du reste du produit. */
+    <div className="space-y-5">
+      <PageHeader
+        icon={UserCog}
+        title={lang === 'fr' ? 'Équipe' : 'الفريق'}
+        subtitle={lang === 'fr' ? 'Salaires, avances et absences' : 'الرواتب والسلف والغياب'}
+        meta={
+          !loading ? (
+            <Badge tone="info" icon={UserCog}>
+              {filteredWorkers.length} {lang === 'fr' ? 'membres' : 'عضو'}
+            </Badge>
+          ) : undefined
+        }
+        actions={
+          <Button
+            variant="primary"
+            icon={Plus}
             onClick={() => {
               setEditingWorker(null);
               setIsModalOpen(true);
             }}
-            className="btn-saas-primary px-6 py-3 flex items-center justify-center gap-2 whitespace-nowrap"
           >
-            <Plus size={20} />
             {lang === 'fr' ? 'Ajouter' : 'إضافة'}
-          </button>
-        </motion.div>
+          </Button>
+        }
+      />
+
+      {error && (
+        <Notice tone="error" icon={AlertTriangle}>
+          <span className="flex items-center justify-between gap-4 w-full">
+            <span className="min-w-0">{error}</span>
+            {error.includes('Session expirée') && (
+              <Button size="xs" variant="danger" onClick={() => window.location.reload()}>
+                {lang === 'fr' ? 'Se reconnecter' : 'إعادة الاتصال'}
+              </Button>
+            )}
+          </span>
+        </Notice>
+      )}
+
+      <Toolbar>
+        <SearchField
+          value={searchQuery}
+          onChange={setSearchQuery}
+          placeholder={lang === 'fr' ? 'Rechercher un travailleur…' : 'ابحث عن عامل…'}
+          className="flex-1 min-w-[12rem]"
+        />
+      </Toolbar>
 
         {/* Workers Grid */}
         {loading ? (
-          <div className="flex items-center justify-center py-12">
-            <Loader2 size={32} className="animate-spin text-saas-primary-via" />
-            <span className="ml-3 text-saas-text-muted">
-              {lang === 'fr' ? 'Chargement des travailleurs...' : 'جاري تحميل العمال...'}
-            </span>
-          </div>
+          <LoadingState
+            message={lang === 'fr' ? 'Chargement des travailleurs…' : 'جاري تحميل العمال…'}
+          />
         ) : error ? (
-          <div className="text-center py-12">
-            <p className="text-red-600 font-medium mb-4">⚠️ {error}</p>
-            <button
-              onClick={loadWorkers}
-              className="btn-saas-primary"
-            >
-              {lang === 'fr' ? 'Réessayer' : 'إعادة المحاولة'}
-            </button>
-          </div>
+          <EmptyState
+            icon={AlertTriangle}
+            title={lang === 'fr' ? 'Chargement impossible' : 'تعذر التحميل'}
+            message={error}
+            action={
+              <Button variant="primary" icon={RefreshCw} onClick={loadWorkers}>
+                {lang === 'fr' ? 'Réessayer' : 'إعادة المحاولة'}
+              </Button>
+            }
+          />
         ) : (
           <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
               <AnimatePresence>
                 {filteredWorkers.map((worker, index) => (
                   <WorkerCard
@@ -254,19 +239,18 @@ export const EquipePage: React.FC<EquipePageProps> = ({ lang }) => {
             </div>
 
             {filteredWorkers.length === 0 && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                className="text-center py-12"
-              >
-                <p className="text-saas-text-muted text-lg">
-                  {lang === 'fr' ? 'Aucun travailleur trouvé' : 'لم يتم العثور على عامل'}
-                </p>
-              </motion.div>
+              <EmptyState
+                icon={UserCog}
+                title={lang === 'fr' ? 'Aucun membre' : 'لا يوجد أعضاء'}
+                message={
+                  lang === 'fr'
+                    ? 'Aucun travailleur ne correspond à cette recherche.'
+                    : 'لا يوجد عامل يطابق هذا البحث.'
+                }
+              />
             )}
           </>
         )}
-      </div>
 
       {/* Modals */}
       <WorkerModal

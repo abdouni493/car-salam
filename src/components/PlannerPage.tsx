@@ -2,7 +2,14 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Language, ReservationDetails, Client, Car } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
-import { Calendar, Users, Car as CarIcon, Plus, Search, Filter, Eye, Edit, Trash2, CheckCircle, XCircle, Clock, MapPin, Fuel, Camera, FileText, CreditCard, DollarSign, Printer, AlertTriangle, MoreVertical, Grid3x3, CalendarDays, List, X, Zap, Gauge, Heart, Phone } from 'lucide-react';
+import {
+  Calendar, Users, Car as CarIcon, Plus, Search, Filter, Eye, Edit, Trash2,
+  CheckCircle, XCircle, Clock, MapPin, Fuel, Camera, FileText, CreditCard,
+  DollarSign, Printer, AlertTriangle, MoreVertical, Grid3x3, CalendarDays,
+  List, X, Zap, Gauge, Heart, Phone,
+  Handshake, ScrollText, FileSpreadsheet, ReceiptText, SearchCheck,
+  Truck, Building2, UserPlus, UserCheck, ArrowRight,
+} from 'lucide-react';
 import { ReservationDetailsView } from './ReservationDetailsView';
 import { CreateReservationForm } from './CreateReservationForm';
 import { computeRentalBasePrice } from '../utils/rentalPricing';
@@ -21,6 +28,10 @@ import { generateConditionsPrintHTML } from '../constants/ConditionsTemplates';
 import { generateContractHTML as buildContractHTML } from './ContractHTMLGenerator';
 import { getReservationDeliveryLines, deliveryLegLabel, isAgencyDeliveryService } from '../utils/agencyDelivery';
 import { printHTMLDocument } from '../utils/printDocument';
+import {
+  Modal, Button, ActionIcon, Section, Field, Input, Checkbox, Reveal,
+  SearchField, SegmentedTabs, Badge, springSoft,
+} from './ui';
 
 /**
  * Force a phone number (or any latin/number string) to render strictly left-to-right,
@@ -4376,13 +4387,23 @@ export const PersonalizationModal: React.FC<{
     return lang === 'fr' ? titleObj.fr : titleObj.ar;
   };
 
-  const getHeaderColor = (): string => {
+  /**
+   * Teinte et icône de l'en-tête, selon le document. On retourne un TON du
+   * système (et non des classes de dégradé) : la fenêtre est alors juste en
+   * clair comme en carbone, sans table de correspondance à maintenir.
+   */
+  const getDocumentLook = (): {
+    tone: 'print' | 'primary' | 'success' | 'warning' | 'mail';
+    icon: React.ComponentType<{ size?: number; className?: string }>;
+  } => {
     const typeKey = type.toLowerCase();
-    if (typeKey === 'engagement') return 'from-amber-600 to-amber-700';
-    if (typeKey === 'invoice' || typeKey === 'facture') return 'from-blue-600 to-blue-700';
-    if (typeKey === 'quote' || typeKey === 'devis') return 'from-green-600 to-green-700';
-    if (typeKey === 'payment' || typeKey === 'versement' || typeKey === 'receipt' || typeKey === 'recu') return 'from-purple-600 to-purple-700';
-    return 'from-blue-600 to-blue-700';
+    if (typeKey === 'engagement') return { tone: 'warning', icon: Handshake };
+    if (typeKey === 'invoice' || typeKey === 'facture') return { tone: 'primary', icon: ScrollText };
+    if (typeKey === 'quote' || typeKey === 'devis') return { tone: 'success', icon: FileSpreadsheet };
+    if (['payment', 'versement', 'receipt', 'recu'].includes(typeKey))
+      return { tone: 'mail', icon: ReceiptText };
+    if (typeKey === 'inspection') return { tone: 'print', icon: SearchCheck };
+    return { tone: 'print', icon: FileText };
   };
 
   const getCurrentTemplate = (): string => {
@@ -4402,341 +4423,315 @@ export const PersonalizationModal: React.FC<{
     }
   };
 
+  const { tone: docTone, icon: DocIcon } = getDocumentLook();
+  const isContract = type === 'contract';
+  const isInvoice = type === 'invoice' || type === 'facture';
+
   return (
     <>
-      <motion.div
-        key="backdrop"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        className="fixed inset-0 backdrop-blur-sm z-40"
-        onClick={onClose}
-      />
-      <motion.div
-        key="modal"
-        initial={{ opacity: 0, scale: 0.95, y: 20 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.95, y: 20 }}
-        className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      >
-        <div className="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
-          {/* Header */}
-          <div className={`bg-gradient-to-r ${getHeaderColor()} px-8 py-6 flex items-center justify-between`}>
-            <div className="flex items-center gap-4">
-              <h2 className="text-2xl font-bold text-white">
-                {getDocumentTitle()}
-              </h2>
-              {/* Template Selector */}
-              <div className="flex gap-2 ml-8">
-                <button
-                  onClick={() => setSelectedTemplate('fr')}
-                  className={`px-4 py-2 rounded-lg font-semibold transition-all ${
-                    selectedTemplate === 'fr'
-                      ? 'bg-white text-blue-600'
-                      : 'bg-blue-500 text-white hover:bg-blue-400'
-                  }`}
-                >
-                  🇫🇷 Français
-                </button>
-                <button
-                  onClick={() => setSelectedTemplate('ar')}
-                  className={`px-4 py-2 rounded-lg font-semibold transition-all ${
-                    selectedTemplate === 'ar'
-                      ? 'bg-white text-blue-600'
-                      : 'bg-blue-500 text-white hover:bg-blue-400'
-                  }`}
-                >
-                  🇸🇦 العربية
-                </button>
-              </div>
-            </div>
-            <button
-              onClick={onClose}
-              className="text-white hover:bg-white hover:bg-opacity-20 p-2 rounded-lg transition-all"
-            >
-              <X size={24} />
-            </button>
+      <Modal
+        open
+        onClose={onClose}
+        // L'impression ouvre une fenêtre système : fermer la nôtre pendant
+        // ce temps laisserait l'utilisateur sans repère.
+        dismissable={!isPrinting}
+        tone={docTone}
+        size="xl"
+        icon={DocIcon}
+        title={getDocumentTitle()}
+        subtitle={
+          lang === 'fr'
+            ? 'Aperçu avant impression · format A4'
+            : 'معاينة قبل الطباعة · مقاس A4'
+        }
+        // Le choix de la langue vit dans l'EN-TÊTE : il change tout l'aperçu,
+        // il doit rester sous les yeux pendant qu'on fait défiler le document.
+        headerExtra={
+          <div className="hidden sm:block">
+            <SegmentedTabs
+              size="sm"
+              value={selectedTemplate}
+              onChange={setSelectedTemplate}
+              options={[
+                { value: 'fr', label: 'Français' },
+                { value: 'ar', label: 'العربية' },
+              ]}
+            />
           </div>
-
-          {/* Content Area with Preview */}
-          <div className="flex-1 overflow-auto bg-gradient-to-b from-gray-50 to-white p-8">
-
-            {/* Frais de livraison — contrat uniquement */}
-            {type === 'contract' && hasDeliveryFees && (
-              <label className="mb-5 flex items-center gap-3 px-4 py-3 rounded-xl border-2 border-sky-300 bg-sky-50 cursor-pointer select-none hover:bg-sky-100 transition-colors">
-                <input
-                  type="checkbox"
-                  checked={showDeliveryFees}
-                  onChange={e => setShowDeliveryFees(e.target.checked)}
-                  className="w-5 h-5 accent-sky-600 cursor-pointer"
+        }
+        footer={
+          <div className="flex items-center justify-between w-full gap-3">
+            <Button variant="outline" onClick={onClose} disabled={isPrinting}>
+              {lang === 'fr' ? 'Fermer' : 'إغلاق'}
+            </Button>
+            <div className="flex items-center gap-2.5">
+              {/* Sur téléphone, le sélecteur de langue retombe dans le pied :
+                  l'en-tête n'a pas la place de le porter. */}
+              <div className="sm:hidden">
+                <SegmentedTabs
+                  size="sm"
+                  value={selectedTemplate}
+                  onChange={setSelectedTemplate}
+                  options={[
+                    { value: 'fr', label: 'FR' },
+                    { value: 'ar', label: 'ع' },
+                  ]}
                 />
-                <span className="text-xl">🚚</span>
-                <div className="flex-1">
-                  <div className="font-bold text-sky-800 text-sm">
-                    {lang === 'fr' ? 'Afficher les frais de livraison sur le contrat' : 'إظهار رسوم التوصيل في العقد'}
-                  </div>
-                  <div className="text-xs text-sky-600">
-                    {[
-                      ...getReservationDeliveryLines(reservation?.additionalServices).map(l => `${deliveryLegLabel(l.leg, lang)} : ${formatAmount(l.amount)} DA`),
-                      ...((Number(reservation?.deliveryFee) || 0) > 0 ? [`${lang === 'fr' ? 'Frais de livraison' : 'رسوم التوصيل'} : ${formatAmount(reservation.deliveryFee || 0)} DA`] : []),
-                    ].join(' · ')}
-                  </div>
-                </div>
-              </label>
-            )}
+              </div>
+              <Button
+                variant="print"
+                icon={Printer}
+                loading={isPrinting}
+                onClick={handlePrint}
+              >
+                {isPrinting
+                  ? lang === 'fr' ? 'Impression…' : 'جاري الطباعة…'
+                  : lang === 'fr' ? 'Imprimer' : 'طباعة'}
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          {/* ══ OPTION : frais de livraison (contrat seulement) ══════════ */}
+          {isContract && hasDeliveryFees && (
+            <Checkbox
+              card
+              tone="info"
+              icon={Truck}
+              checked={showDeliveryFees}
+              onChange={setShowDeliveryFees}
+              label={
+                lang === 'fr'
+                  ? 'Afficher les frais de livraison sur le contrat'
+                  : 'إظهار رسوم التوصيل في العقد'
+              }
+              hint={[
+                ...getReservationDeliveryLines(reservation?.additionalServices).map(
+                  l => `${deliveryLegLabel(l.leg, lang)} : ${formatAmount(l.amount)} DA`
+                ),
+                ...((Number(reservation?.deliveryFee) || 0) > 0
+                  ? [`${lang === 'fr' ? 'Frais de livraison' : 'رسوم التوصيل'} : ${formatAmount(reservation.deliveryFee || 0)} DA`]
+                  : []),
+              ].join(' · ')}
+            />
+          )}
 
-            {/* Société Option - Only for invoice/facture */}
-            {(type === 'invoice' || type === 'facture') && (
-              <div className="mb-5 border-2 border-amber-300 rounded-xl overflow-hidden">
-                {/* Checkbox header */}
-                <label className="flex items-center gap-3 px-4 py-3 bg-amber-50 cursor-pointer select-none hover:bg-amber-100 transition-colors">
-                  <input
-                    type="checkbox"
-                    checked={isSociete}
-                    onChange={e => setIsSociete(e.target.checked)}
-                    className="w-5 h-5 accent-amber-600 cursor-pointer"
-                  />
-                  <span className="text-xl">&#x1F3E2;</span>
-                  <div className="flex-1">
-                    <div className="font-bold text-amber-800 text-sm">
-                      {lang === 'fr' ? 'Facturation Société' : 'فاتورة شركة'}
-                    </div>
-                    <div className="text-xs text-amber-600">
-                      {lang === 'fr' ? 'Cochez pour ajouter les informations de la société sur la facture' : 'حدد لإضافة معلومات الشركة إلى الفاتورة'}
-                    </div>
-                  </div>
-                  {isSociete && (
-                    <span className="px-2 py-0.5 rounded-full text-xs font-black bg-amber-600 text-white">
-                      {lang === 'fr' ? 'ACTIF' : 'مفعل'}
-                    </span>
-                  )}
-                </label>
+          {/* ══ OPTION : facturation société (facture seulement) ═════════ */}
+          {isInvoice && (
+            <div className="space-y-3">
+              <Checkbox
+                card
+                tone="warning"
+                icon={Building2}
+                checked={isSociete}
+                onChange={setIsSociete}
+                label={lang === 'fr' ? 'Facturation société' : 'فاتورة شركة'}
+                hint={
+                  lang === 'fr'
+                    ? 'Ajoute les identifiants fiscaux sur la facture'
+                    : 'يضيف المعرفات الضريبية إلى الفاتورة'
+                }
+              />
 
-                {/* Fields - shown when checked */}
-                {isSociete && (
-                  <div className="p-4 bg-white border-t border-amber-200 space-y-3">
-                    <p className="text-xs text-amber-600 font-semibold">
+              {/* Les champs se déplient sous la case : ils n'existent que si
+                  l'option est active, et l'ouverture montre d'où ils viennent. */}
+              <Reveal open={isSociete}>
+                <Section
+                  title={lang === 'fr' ? 'Identité de la société' : 'هوية الشركة'}
+                  icon={Building2}
+                >
+                  <div className="p-4 space-y-3">
+                    <p className="text-xs text-saas-text-muted">
                       {lang === 'fr'
-                        ? 'Remplissez les champs voulus — seuls les champs remplis apparaitront sur la facture.'
-                        : 'ملأ الحقول المطلوبة — ستظهر فقط الحقول المملوئة على الفاتورة.'}
+                        ? "Seuls les champs remplis apparaîtront sur la facture."
+                        : 'ستظهر الحقول المملوءة فقط على الفاتورة.'}
                     </p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-
-                      <div className="space-y-1">
-                        <label className="text-xs font-bold text-amber-700 uppercase tracking-wide block">&#x1F464; {lang === 'fr' ? 'Conducteur' : 'المسؤول'}</label>
-                        <input type="text" value={societeData.conducteur}
-                          onChange={e => setSocieteData(prev => ({ ...prev, conducteur: e.target.value }))}
-                          placeholder={lang === 'fr' ? 'Nom du conducteur' : 'اسم المسؤول'}
-                          className="w-full px-3 py-2 border border-amber-200 rounded-lg text-sm focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-300"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="text-xs font-bold text-amber-700 uppercase tracking-wide block">&#x1F4CB; RC</label>
-                        <input type="text" value={societeData.rc}
-                          onChange={e => setSocieteData(prev => ({ ...prev, rc: e.target.value }))}
-                          placeholder="Ex: 12/00-0000000B19"
-                          className="w-full px-3 py-2 border border-amber-200 rounded-lg text-sm focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-300"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="text-xs font-bold text-amber-700 uppercase tracking-wide block">&#x1F3DB;&#xFE0F; ART</label>
-                        <input type="text" value={societeData.art}
-                          onChange={e => setSocieteData(prev => ({ ...prev, art: e.target.value }))}
-                          placeholder="Ex: 000000000"
-                          className="w-full px-3 py-2 border border-amber-200 rounded-lg text-sm focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-300"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="text-xs font-bold text-amber-700 uppercase tracking-wide block">&#x1F522; NIS</label>
-                        <input type="text" value={societeData.nis}
-                          onChange={e => setSocieteData(prev => ({ ...prev, nis: e.target.value }))}
-                          placeholder="Ex: 000000000000000"
-                          className="w-full px-3 py-2 border border-amber-200 rounded-lg text-sm focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-300"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="text-xs font-bold text-amber-700 uppercase tracking-wide block">&#x1FAA6; NIF</label>
-                        <input type="text" value={societeData.nif}
-                          onChange={e => setSocieteData(prev => ({ ...prev, nif: e.target.value }))}
-                          placeholder="Ex: 000000000000000"
-                          className="w-full px-3 py-2 border border-amber-200 rounded-lg text-sm focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-300"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="text-xs font-bold text-amber-700 uppercase tracking-wide block">&#x2709;&#xFE0F; Email</label>
-                        <input type="email" value={societeData.email}
-                          onChange={e => setSocieteData(prev => ({ ...prev, email: e.target.value }))}
-                          placeholder="societe@example.com"
-                          className="w-full px-3 py-2 border border-amber-200 rounded-lg text-sm focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-300"
-                        />
-                      </div>
-
+                      {[
+                        { key: 'conducteur', label: lang === 'fr' ? 'Conducteur' : 'المسؤول', ph: lang === 'fr' ? 'Nom du conducteur' : 'اسم المسؤول' },
+                        { key: 'rc', label: 'RC', ph: 'Ex : 12/00-0000000B19' },
+                        { key: 'art', label: 'ART', ph: 'Ex : 000000000' },
+                        { key: 'nis', label: 'NIS', ph: 'Ex : 000000000000000' },
+                        { key: 'nif', label: 'NIF', ph: 'Ex : 000000000000000' },
+                        { key: 'email', label: 'Email', ph: 'societe@example.com' },
+                      ].map(f => (
+                        <Field key={f.key} label={f.label}>
+                          <Input
+                            type={f.key === 'email' ? 'email' : 'text'}
+                            value={(societeData as any)[f.key]}
+                            onChange={e =>
+                              setSocieteData(prev => ({ ...prev, [f.key]: e.target.value }))
+                            }
+                            placeholder={f.ph}
+                          />
+                        </Field>
+                      ))}
                     </div>
                   </div>
-                )}
-              </div>
-            )}
-            {/* Second Conductor Search (only for contract) */}
-            {type === 'contract' && (
-              <div className="mb-6 bg-gradient-to-r from-blue-50 to-indigo-50 border-2 border-blue-300 rounded-lg p-5">
-                <h3 className="font-bold text-lg text-blue-900 mb-4 flex items-center gap-2">
-                  👥 {lang === 'fr' ? 'Ajouter un Conducteur Secondaire' : 'إضافة سائق ثانوي'}
-                </h3>
-                
-                {/* Search Input + Create Client */}
-                <div className="flex flex-col sm:flex-row gap-3 mb-4">
-                  <div className="relative flex-1">
-                    <input
-                      type="text"
-                      placeholder={lang === 'fr'
-                        ? 'Tapez le nom, prénom ou numéro de téléphone...'
-                        : 'اكتب الاسم أو رقم الهاتف...'}
-                      value={searchQuery}
-                      onChange={(e) => {
-                        const value = e.target.value;
-                        setSearchQuery(value);
-                        if (value.length > 0) {
-                          searchClients(value);
-                        } else {
-                          setSearchResults([]);
-                          setShowSearchResults(false);
-                        }
-                      }}
-                      onFocus={() => {
-                        if (searchQuery.length > 0) {
-                          setShowSearchResults(true);
-                        }
-                      }}
-                      className="w-full px-4 py-3 border-2 border-blue-300 rounded-lg focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition-all text-base"
-                      autoComplete="off"
-                    />
-                    {searchQuery && (
-                      <button
-                        onClick={() => {
-                          setSearchQuery('');
-                          setSearchResults([]);
-                          setShowSearchResults(false);
-                        }}
-                        className="absolute right-3 top-3 text-gray-400 hover:text-gray-600"
-                      >
-                        ✕
-                      </button>
-                    )}
-                  </div>
-                  <button
-                    onClick={() => setIsClientModalOpen(true)}
-                    className="flex items-center justify-center gap-2 px-5 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-semibold rounded-lg transition-all whitespace-nowrap shadow-md"
-                  >
-                    <Plus size={18} />
-                    {lang === 'fr' ? 'Nouveau Client' : 'عميل جديد'}
-                  </button>
-                </div>
-                
-                {/* Selected Conductor Display */}
-                {secondConductor && (
-                  <div className="bg-green-100 border-2 border-green-400 rounded-lg p-4 mb-4">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="font-bold text-green-900 text-lg">
-                          {(secondConductor.first_name || secondConductor.firstName)} {(secondConductor.last_name || secondConductor.lastName)}
-                        </p>
-                        <p className="text-sm text-green-700">📱 {secondConductor.phone || 'N/A'}</p>
-                        <p className="text-sm text-green-700">🎫 {(secondConductor.license_number || secondConductor.licenseNumber) || 'N/A'}</p>
-                      </div>
-                      <button
-                        onClick={() => {
-                          setSecondConductor(null);
-                          setSearchQuery('');
-                          setSearchResults([]);
-                        }}
-                        className="px-4 py-2 bg-red-500 hover:bg-red-600 text-white rounded-lg font-semibold transition-colors"
-                      >
-                        ✕ {lang === 'fr' ? 'Retirer' : 'إزالة'}
-                      </button>
-                    </div>
-                  </div>
-                )}
-                
-                {/* Search Results Dropdown */}
-                {showSearchResults && searchQuery && (
-                  <div className="bg-white border-2 border-blue-300 rounded-lg overflow-hidden shadow-lg">
-                    {searchResults.length > 0 ? (
-                      <div className="max-h-64 overflow-y-auto">
-                        {searchResults.map((client) => (
-                          <button
-                            key={client.id}
-                            onClick={() => selectSecondConductor(client)}
-                            className="w-full text-left px-4 py-3 hover:bg-blue-100 border-b border-gray-200 last:border-b-0 transition-colors flex items-center justify-between group"
-                          >
-                            <div>
-                              <p className="font-semibold text-gray-900 group-hover:text-blue-700">
-                                {(client.first_name || client.firstName)} {(client.last_name || client.lastName)}
-                              </p>
-                              <p className="text-sm text-gray-600">
-                                📱 {client.phone || 'N/A'} | 🎫 {(client.license_number || client.licenseNumber) || 'N/A'}
-                              </p>
-                            </div>
-                            <span className="text-blue-500 opacity-0 group-hover:opacity-100 transition-opacity">→</span>
-                          </button>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="px-4 py-6 text-center">
-                        <p className="text-gray-500 font-medium">
-                          {lang === 'fr' 
-                            ? '❌ Aucun client trouvé avec cet terme' 
-                            : '❌ لم يتم العثور على عملاء بهذا المصطلح'}
-                        </p>
-                        <p className="text-xs text-gray-400 mt-1">
-                          {lang === 'fr' 
-                            ? 'Vérifiez le nom, prénom ou numéro de téléphone' 
-                            : 'تحقق من الاسم أو رقم الهاتف'}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-            
-            <div className="bg-white rounded-lg shadow-lg p-0 mx-auto" style={{ width: '210mm' }}>
-              <iframe
-                srcDoc={getCurrentTemplate()}
-                style={{ 
-                  width: '100%', 
-                  height: '600px', 
-                  border: 'none',
-                  borderRadius: '0.5rem'
-                }}
-                title="Document Preview"
-              />
+                </Section>
+              </Reveal>
             </div>
-          </div>
+          )}
 
-          {/* Footer with Actions */}
-          <div className="bg-gray-100 px-8 py-4 flex items-center justify-between border-t border-gray-200">
-            <button
-              onClick={onClose}
-              className="px-6 py-2 bg-gray-300 hover:bg-gray-400 text-gray-800 font-semibold rounded-lg transition-all"
+          {/* ══ CONDUCTEUR SECONDAIRE (contrat seulement) ════════════════ */}
+          {isContract && (
+            <Section
+              title={lang === 'fr' ? 'Conducteur secondaire' : 'سائق ثانوي'}
+              icon={UserPlus}
+              actions={
+                <Button size="xs" variant="outline" icon={Plus} onClick={() => setIsClientModalOpen(true)}>
+                  {lang === 'fr' ? 'Nouveau client' : 'عميل جديد'}
+                </Button>
+              }
             >
-              {lang === 'fr' ? 'Fermer' : 'إغلاق'}
-            </button>
-            <button
-              onClick={handlePrint}
-              disabled={isPrinting}
-              className="px-6 py-2 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-semibold rounded-lg transition-all disabled:opacity-50 flex items-center gap-2"
-            >
-              <Printer size={18} />
-              {isPrinting ? (lang === 'fr' ? 'Impression...' : 'جاري الطباعة...') : (lang === 'fr' ? 'Imprimer' : 'طباعة')}
-            </button>
-          </div>
+              <div className="p-4 space-y-3">
+                <SearchField
+                  value={searchQuery}
+                  onChange={(value) => {
+                    setSearchQuery(value);
+                    if (value.length > 0) {
+                      searchClients(value);
+                    } else {
+                      setSearchResults([]);
+                      setShowSearchResults(false);
+                    }
+                  }}
+                  placeholder={
+                    lang === 'fr'
+                      ? 'Nom, prénom ou numéro de téléphone…'
+                      : 'الاسم أو رقم الهاتف…'
+                  }
+                />
+
+                {/* Le conducteur retenu */}
+                <AnimatePresence>
+                  {secondConductor && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={springSoft}
+                      className="overflow-hidden"
+                    >
+                      <div className="ds-well p-3.5 flex items-center gap-3 border-emerald-400/40">
+                        <span className="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-600 flex items-center justify-center shrink-0">
+                          <UserCheck size={18} />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="font-bold text-saas-text-main truncate">
+                            {(secondConductor.first_name || secondConductor.firstName)}{' '}
+                            {(secondConductor.last_name || secondConductor.lastName)}
+                          </p>
+                          <p className="text-xs text-saas-text-muted truncate mt-0.5" dir="ltr">
+                            {secondConductor.phone || 'N/A'} ·{' '}
+                            {(secondConductor.license_number || secondConductor.licenseNumber) || 'N/A'}
+                          </p>
+                        </div>
+                        <ActionIcon
+                          icon={X}
+                          tone="delete"
+                          label={lang === 'fr' ? 'Retirer' : 'إزالة'}
+                          onClick={() => {
+                            setSecondConductor(null);
+                            setSearchQuery('');
+                            setSearchResults([]);
+                          }}
+                        />
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {/* Résultats de recherche */}
+                <AnimatePresence>
+                  {showSearchResults && searchQuery && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -8 }}
+                      transition={springSoft}
+                      className="ds-well overflow-hidden"
+                    >
+                      {searchResults.length > 0 ? (
+                        <div className="max-h-56 overflow-y-auto custom-scrollbar divide-y divide-saas-border">
+                          {searchResults.map((client) => (
+                            <button
+                              key={client.id}
+                              onClick={() => selectSecondConductor(client)}
+                              className="w-full text-start px-4 py-3 hover:bg-saas-surface transition-colors flex items-center justify-between gap-3 group"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-semibold text-sm text-saas-text-main truncate group-hover:text-saas-primary-via transition-colors">
+                                  {(client.first_name || client.firstName)}{' '}
+                                  {(client.last_name || client.lastName)}
+                                </p>
+                                <p className="text-xs text-saas-text-muted truncate mt-0.5" dir="ltr">
+                                  {client.phone || 'N/A'} ·{' '}
+                                  {(client.license_number || client.licenseNumber) || 'N/A'}
+                                </p>
+                              </div>
+                              <ArrowRight
+                                size={15}
+                                className="shrink-0 text-saas-primary-via opacity-0 group-hover:opacity-100 transition-opacity rtl:rotate-180"
+                              />
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="px-4 py-6 text-center">
+                          <p className="text-sm font-semibold text-saas-text-main">
+                            {lang === 'fr' ? 'Aucun client trouvé' : 'لم يتم العثور على عملاء'}
+                          </p>
+                          <p className="text-xs text-saas-text-muted mt-1">
+                            {lang === 'fr'
+                              ? 'Vérifiez le nom, le prénom ou le numéro de téléphone.'
+                              : 'تحقق من الاسم أو رقم الهاتف.'}
+                          </p>
+                        </div>
+                      )}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            </Section>
+          )}
+
+          {/* ══ APERÇU ═══════════════════════════════════════════════════
+              La page A4 est présentée comme une feuille posée sur le fond :
+              largeur réelle, ombre portée, coins arrondis. Elle se met à
+              l'échelle sous 210 mm plutôt que de déborder. */}
+          <Section
+            title={lang === 'fr' ? 'Aperçu du document' : 'معاينة المستند'}
+            icon={Eye}
+            actions={
+              <Badge tone="neutral">
+                {selectedTemplate === 'fr' ? 'Français' : 'العربية'} · A4
+              </Badge>
+            }
+          >
+            <div className="p-4 sm:p-6 bg-saas-bg flex justify-center">
+              <motion.div
+                // Le document change quand on bascule de langue : un fondu
+                // court évite le clignotement blanc de l'iframe.
+                key={`${selectedTemplate}-${isSociete}-${showDeliveryFees}`}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                className="w-full max-w-[210mm] rounded-xl overflow-hidden bg-white"
+                style={{ boxShadow: '0 20px 60px -20px rgba(0,0,0,0.45)' }}
+              >
+                <iframe
+                  srcDoc={getCurrentTemplate()}
+                  className="w-full border-none block"
+                  style={{ height: '620px' }}
+                  title="Document Preview"
+                />
+              </motion.div>
+            </div>
+          </Section>
         </div>
-      </motion.div>
+      </Modal>
 
       {/* Création client — même formulaire que Clients / Nouvelle Réservation */}
       <ClientModal

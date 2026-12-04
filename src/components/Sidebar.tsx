@@ -1,10 +1,42 @@
-import React, { useState, useEffect } from 'react';
+/**
+ * ══════════════════════════════════════════════════════════════════════════
+ * BARRE LATÉRALE
+ * ──────────────────────────────────────────────────────────────────────────
+ * Trois choix de conception, dans l'ordre d'importance :
+ *
+ * 1. ELLE NE DÉFILE PAS AVEC LA PAGE. Sur grand écran, l'élément est en
+ *    `position: fixed` : le contenu principal défile sous lui, la navigation
+ *    reste à sa place. Auparavant la barre portait `lg:static lg:sticky`
+ *    — deux valeurs de `position` contradictoires sur un même élément, donc
+ *    un comportement livré au hasard de l'ordre des règles.
+ *
+ * 2. ELLE A SON PROPRE DÉFILEMENT. Seule la liste des liens défile
+ *    (`.ds-sidebar-scroll`), entre un en-tête et un pied fixes : la marque
+ *    reste visible en haut, la déconnexion reste atteignable en bas, même
+ *    sur un écran de portable où les quatorze entrées ne tiennent pas.
+ *    `overscroll-behavior: contain` empêche le défilement de « sauter » sur
+ *    la page une fois la liste arrivée en butée.
+ *
+ * 3. LES ENTRÉES SONT GROUPÉES et portent des icônes vectorielles. Quatorze
+ *    liens à la file sont un mur ; rangés sous Pilotage / Exploitation /
+ *    Répertoire / Finance / Site web / Système, ils se retrouvent d'un coup
+ *    d'œil. Le fond de l'entrée active est un élément UNIQUE que Motion
+ *    déplace d'un lien à l'autre (`layoutId`), ce qui donne un glissement
+ *    continu là où une classe conditionnelle ferait un saut.
+ * ══════════════════════════════════════════════════════════════════════════
+ */
+import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { LogOut, X } from 'lucide-react';
-import { SIDEBAR_ITEMS } from '../constants';
-import { Language } from '../types';
-import { AGENCY_BRANDING_EVENT, DatabaseService, DEFAULT_AGENCY_NAME } from '../services/DatabaseService';
+import { LogOut, X, PanelLeftClose } from 'lucide-react';
+import { SIDEBAR_ITEMS, SIDEBAR_GROUPS } from '../constants';
+import { Language, SidebarItem } from '../types';
+import {
+  AGENCY_BRANDING_EVENT,
+  DatabaseService,
+  DEFAULT_AGENCY_NAME,
+} from '../services/DatabaseService';
 import { BrandMark } from './BrandMark';
+import { springDrawer, springSoft, springSnappy } from './ui/motion';
 
 interface SidebarProps {
   lang: Language;
@@ -17,8 +49,18 @@ interface SidebarProps {
   webOrdersCount?: number;
 }
 
+/** Largeur de la barre. Partagée avec App.tsx via la marge du contenu. */
+export const SIDEBAR_WIDTH = 17.5; // rem (= w-70)
+
 export const Sidebar: React.FC<SidebarProps> = ({
-  lang, isVisible, setIsVisible, onLogout, activeTab, setActiveTab, alertsCount = 0, webOrdersCount = 0
+  lang,
+  isVisible,
+  setIsVisible,
+  onLogout,
+  activeTab,
+  setActiveTab,
+  alertsCount = 0,
+  webOrdersCount = 0,
 }) => {
   const isRtl = lang === 'ar';
   const [agencyData, setAgencyData] = useState({
@@ -27,8 +69,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
     navbarLogo: '',
   });
 
-  // Load agency data from database, et re-charge après chaque sauvegarde des
-  // réglages : sans cela le nouveau nom/logo n'apparaissait qu'au rechargement.
+  // Nom et logo de l'agence, rechargés après chaque sauvegarde des réglages :
+  // sans l'écouteur, le nouveau nom n'apparaissait qu'au rechargement complet.
   useEffect(() => {
     const loadAgencyData = async () => {
       try {
@@ -49,144 +91,162 @@ export const Sidebar: React.FC<SidebarProps> = ({
     return () => window.removeEventListener(AGENCY_BRANDING_EVENT, loadAgencyData);
   }, []);
 
-  // Les trois premiers mots suffisent : le premier en noir, le reste accentué.
+  // Les trois premiers mots suffisent : le premier neutre, le reste accentué.
   const [firstWord, ...restWords] = agencyData.name.trim().split(/\s+/).slice(0, 3);
+
+  // Les entrées rangées par groupe, une seule fois. Un groupe vide (toutes ses
+  // entrées retirées) disparaît au lieu d'afficher un intitulé orphelin.
+  const grouped = useMemo(
+    () =>
+      SIDEBAR_GROUPS.map((group) => ({
+        ...group,
+        items: SIDEBAR_ITEMS.filter((item) => item.group === group.id),
+      })).filter((group) => group.items.length > 0),
+    []
+  );
+
+  /** Compteur à afficher à droite d'une entrée, s'il y en a un. */
+  const countFor = (item: SidebarItem): { value: number; tone: string } | null => {
+    if (item.id === 'dashboard' && alertsCount > 0)
+      return { value: alertsCount, tone: 'ds-nav-count-alert' };
+    if (item.id === 'web-orders' && webOrdersCount > 0)
+      return { value: webOrdersCount, tone: 'ds-nav-count-info' };
+    return null;
+  };
+
+  const handleNavigate = (id: string) => {
+    setActiveTab(id);
+    // Sur téléphone la barre recouvre le contenu : elle se referme une fois
+    // la destination choisie, sinon l'utilisateur ne voit pas où il a atterri.
+    if (window.innerWidth < 1024) setIsVisible(false);
+  };
 
   return (
     <AnimatePresence>
       {isVisible && (
         <motion.aside
-          initial={{ x: isRtl ? '100%' : '-100%', opacity: 0 }}
-          animate={{ x: 0, opacity: 1 }}
-          exit={{ x: isRtl ? '100%' : '-100%', opacity: 0 }}
-          transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-          className="fixed inset-y-0 left-0 z-50 w-[85vw] max-w-72 lg:w-72 h-[100dvh] bg-white text-saas-text-main flex flex-col shadow-xl ltr:left-0 rtl:right-0 border-r border-saas-border lg:static lg:h-screen lg:sticky lg:top-0 lg:shadow-none"
-          style={{ [isRtl ? 'right' : 'left']: 0 }}
+          initial={{ x: isRtl ? '100%' : '-100%' }}
+          animate={{ x: 0 }}
+          exit={{ x: isRtl ? '100%' : '-100%' }}
+          transition={springDrawer}
+          // `fixed` sur tous les formats : c'est ce qui la détache du flux et
+          // la laisse immobile pendant que le contenu principal défile.
+          className="ds-sidebar fixed inset-y-0 z-50 w-[86vw] max-w-[17.5rem] lg:w-70 lg:max-w-none ltr:left-0 rtl:right-0"
         >
-          <div className="p-5 lg:p-8 flex items-center justify-between border-b border-saas-border">
-            <div className="flex items-center gap-3 min-w-0">
-              {/* L'écusson détouré, pas le wordmark : ce dernier est un bloc noir
-                  3:2 que l'ancienne pastille ronde recadrait en `object-cover`,
-                  n'en montrant qu'une tranche centrale de la silhouette. */}
-              <BrandMark
-                logo={agencyData.navbarLogo}
-                fallbackLogo={agencyData.logo}
-                name={agencyData.name}
-                size={40}
-              />
-              <span className="text-xl font-black tracking-tighter uppercase truncate">
-                {firstWord}
-                {restWords.length > 0 && (
-                  <span className="text-saas-primary-via">&nbsp;{restWords.join(' ')}</span>
-                )}
+          {/* ── En-tête : la marque, toujours visible ── */}
+          <div className="ds-sidebar-head">
+            <button
+              onClick={() => handleNavigate('dashboard')}
+              className="flex items-center gap-3 min-w-0 text-start group"
+              title={agencyData.name}
+            >
+              {/* L'écusson détouré, pas le wordmark : ce dernier est un bloc
+                  3:2 que la pastille ronde recadrait en `object-cover`, n'en
+                  montrant qu'une tranche de la silhouette. */}
+              <motion.span
+                whileHover={{ scale: 1.06, rotate: -3 }}
+                transition={springSnappy}
+                className="shrink-0"
+              >
+                <BrandMark
+                  logo={agencyData.navbarLogo}
+                  fallbackLogo={agencyData.logo}
+                  name={agencyData.name}
+                  size={38}
+                />
+              </motion.span>
+              <span className="min-w-0">
+                <span className="block text-base font-black tracking-tighter uppercase truncate font-display text-saas-text-main leading-tight">
+                  {firstWord}
+                  {restWords.length > 0 && (
+                    <span className="text-saas-primary-via">&nbsp;{restWords.join(' ')}</span>
+                  )}
+                </span>
+                <span className="block text-[8px] font-black uppercase tracking-[0.26em] text-saas-text-muted mt-0.5">
+                  {lang === 'fr' ? 'Back-office' : 'لوحة التحكم'}
+                </span>
               </span>
-            </div>
+            </button>
+
+            {/* Fermeture : croix sur téléphone, chevron sur grand écran. */}
             <button
               onClick={() => setIsVisible(false)}
-              className="p-2 rounded-lg hover:bg-saas-bg text-saas-text-muted transition-colors lg:hidden"
+              className="ds-btn ds-btn-ghost h-9 w-9 !px-0 rounded-xl shrink-0"
+              title={lang === 'fr' ? 'Masquer le menu' : 'إخفاء القائمة'}
             >
-              <X size={20} />
+              <X size={18} className="lg:hidden" />
+              <PanelLeftClose size={17} className="hidden lg:block rtl:rotate-180" />
             </button>
           </div>
 
-          <nav className="flex-1 overflow-y-auto px-3 lg:px-4 py-4 lg:py-8 space-y-1 lg:space-y-1.5 custom-scrollbar overscroll-contain">
-            {SIDEBAR_ITEMS.map((item) => (
-              <button
-                key={item.id}
-                onClick={() => {
-                  setActiveTab(item.id);
-                  if (window.innerWidth < 1024) {
-                    setIsVisible(false);
-                  }
-                }}
-                className={`w-full flex items-center gap-3.5 p-3.5 rounded-xl transition-all duration-200 group relative
-                  ${activeTab === item.id 
-                    ? 'bg-saas-bg text-saas-primary-via shadow-sm border border-saas-border' 
-                    : 'text-saas-text-muted hover:bg-saas-bg hover:text-saas-text-main'}`}
-              >
-                <span className={`text-xl shrink-0 transition-transform duration-300 ${activeTab === item.id ? 'scale-110 text-saas-primary-via' : 'group-hover:scale-110 group-hover:text-saas-primary-via'}`}>
-                  {item.icon}
-                </span>
-                <span className={`text-xs font-bold uppercase tracking-widest ${activeTab === item.id ? 'text-saas-text-main' : ''}`}>
-                  {item.label[lang]}
-                </span>
-                
-                {/* Animated alert indicator for dashboard - Modern spinning design */}
-                {item.id === 'dashboard' && alertsCount > 0 && (
-                  <motion.div
-                    className="absolute right-3.5 top-1/2 transform -translate-y-1/2 flex items-center justify-center"
-                  >
-                    {/* Outer rotating ring */}
-                    <motion.div
-                      className="absolute w-6 h-6 rounded-full border-2 border-transparent border-t-red-500 border-r-red-400"
-                      animate={{ rotate: 360 }}
-                      transition={{ 
-                        duration: 2, 
-                        repeat: Infinity,
-                        ease: "linear"
-                      }}
-                    />
-                    
-                    {/* Middle pulsing ring */}
-                    <motion.div
-                      className="absolute w-4 h-4 rounded-full border border-red-500/50"
-                      animate={{ 
-                        scale: [1, 1.3, 1],
-                        opacity: [1, 0.4, 1]
-                      }}
-                      transition={{ 
-                        duration: 1.5, 
-                        repeat: Infinity,
-                        ease: "easeInOut"
-                      }}
-                    />
-                    
-                    {/* Inner glowing dot */}
-                    <motion.div
-                      className="w-2.5 h-2.5 bg-gradient-to-br from-red-500 to-orange-500 rounded-full shadow-lg shadow-red-500/80"
-                      animate={{
-                        scale: [1, 1.2, 1],
-                        boxShadow: [
-                          '0 0 8px rgba(239, 68, 68, 0.8)',
-                          '0 0 16px rgba(239, 68, 68, 1)',
-                          '0 0 8px rgba(239, 68, 68, 0.8)'
-                        ]
-                      }}
-                      transition={{
-                        duration: 1.5,
-                        repeat: Infinity,
-                        ease: "easeInOut"
-                      }}
-                    />
-                  </motion.div>
-                )}
+          {/* ── Liens : LA SEULE ZONE QUI DÉFILE ── */}
+          <nav className="ds-sidebar-scroll" aria-label={lang === 'fr' ? 'Navigation' : 'التنقل'}>
+            {grouped.map((group) => (
+              <div key={group.id}>
+                <p className="ds-nav-group">{group.label[lang]}</p>
 
-                {/* Compteur des nouvelles commandes du site (onglet Website commandes) */}
-                {item.id === 'web-orders' && webOrdersCount > 0 && (
-                  <motion.span
-                    initial={{ scale: 0 }}
-                    animate={{ scale: [1, 1.15, 1] }}
-                    transition={{ duration: 1.5, repeat: Infinity, ease: 'easeInOut' }}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 min-w-[20px] h-5 px-1.5 flex items-center justify-center bg-gradient-to-br from-indigo-500 to-blue-600 text-white text-[10px] font-black rounded-full shadow-lg shadow-indigo-500/50"
-                    title={lang === 'fr' ? 'Nouvelles commandes du site' : 'طلبات جديدة من الموقع'}
-                  >
-                    {webOrdersCount}
-                  </motion.span>
-                )}
-              </button>
+                <div className="space-y-0.5">
+                  {group.items.map((item) => {
+                    const active = activeTab === item.id;
+                    const count = countFor(item);
+                    const Icon = item.icon;
+
+                    return (
+                      <motion.button
+                        key={item.id}
+                        onClick={() => handleNavigate(item.id)}
+                        whileTap={{ scale: 0.975 }}
+                        transition={springSnappy}
+                        aria-current={active ? 'page' : undefined}
+                        className={`ds-nav-item ${active ? 'ds-nav-item-on' : ''}`}
+                      >
+                        {/* Un seul fond pour toute la barre : Motion l'anime
+                            de l'ancienne entrée vers la nouvelle. */}
+                        {active && (
+                          <motion.span
+                            layoutId="sidebar-active-pill"
+                            transition={springSoft}
+                            className="ds-nav-pill"
+                          />
+                        )}
+
+                        <span className="ds-nav-icon">
+                          <Icon size={16} />
+                        </span>
+                        <span className="ds-nav-label">{item.label[lang]}</span>
+
+                        {count && (
+                          <motion.span
+                            initial={{ scale: 0 }}
+                            animate={{ scale: 1 }}
+                            transition={springSnappy}
+                            className={`ds-nav-count ${count.tone}`}
+                          >
+                            {/* Au-delà de 99, le chiffre déborderait de la
+                                pastille : on tronque. */}
+                            {count.value > 99 ? '99+' : count.value}
+                          </motion.span>
+                        )}
+                      </motion.button>
+                    );
+                  })}
+                </div>
+              </div>
             ))}
           </nav>
 
-          <div className="p-4 lg:p-6 border-t border-saas-border bg-saas-bg/50">
-            <button
+          {/* ── Pied : déconnexion, toujours atteignable ── */}
+          <div className="ds-sidebar-foot">
+            <motion.button
               onClick={onLogout}
-              className="w-full flex items-center gap-3.5 p-3.5 rounded-xl text-saas-danger-start hover:bg-saas-danger-start/5 transition-all font-bold uppercase tracking-widest text-xs border border-transparent hover:border-saas-danger-start/10"
+              whileHover={{ x: isRtl ? -2 : 2 }}
+              whileTap={{ scale: 0.98 }}
+              transition={springSnappy}
+              className="ds-nav-logout"
             >
-              <LogOut size={18} />
-              <span>
-                {lang === 'fr' ? 'Déconnexion' : 'تسجيل الخروج'}
-              </span>
-            </button>
+              <LogOut size={16} className="shrink-0 rtl:rotate-180" />
+              <span>{lang === 'fr' ? 'Déconnexion' : 'تسجيل الخروج'}</span>
+            </motion.button>
           </div>
         </motion.aside>
       )}

@@ -1,7 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { Language, WebsiteOrder, Car, Agency } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
-import { Calendar, Users, Car as CarIcon, Plus, Search, Filter, Eye, Edit, Trash2, CheckCircle, XCircle, Clock, MapPin, Fuel, Camera, FileText, CreditCard, DollarSign, AlertTriangle, Phone, Mail, User, Loader } from 'lucide-react';
+import {
+  Calendar, Users, Car as CarIcon, Plus, Search, Filter, Eye, Edit, Trash2,
+  CheckCircle, XCircle, Clock, MapPin, Fuel, Camera, FileText, CreditCard,
+  DollarSign, AlertTriangle, Phone, Mail, User, Loader, ShoppingCart,
+} from 'lucide-react';
+import {
+  PageHeader, Toolbar, SegmentedTabs, SearchField, StatRow, StatTile,
+  Badge, LoadingState, EmptyState,
+} from './ui';
 import { DatabaseService } from '../services/DatabaseService';
 import { ReservationsService } from '../services/ReservationsService';
 import { getReservationDeliveryLines, deliveryLegLabel, isAgencyDeliveryService } from '../utils/agencyDelivery';
@@ -184,117 +192,68 @@ export const WebsiteOrders: React.FC<WebsiteOrdersProps> = ({ lang, onOrdersChan
   };
 
   return (
-    <div className="p-6 space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-3xl font-black text-slate-900">
-            🛒 {lang === 'fr' ? 'Commandes Website' : 'طلبات الموقع'}
-          </h1>
-          <p className="text-slate-600 mt-1">
-            {lang === 'fr' ? 'Gérer les commandes reçues depuis le site web' : 'إدارة الطلبات المستلمة من الموقع'}
-          </p>
-        </div>
+    <div className="space-y-5">
+      <PageHeader
+        icon={ShoppingCart}
+        title={lang === 'fr' ? 'Commandes du site' : 'طلبات الموقع'}
+        subtitle={
+          lang === 'fr'
+            ? 'Demandes de réservation reçues depuis le site public'
+            : 'طلبات الحجز الواردة من الموقع العام'
+        }
+        meta={
+          tabCount('website_reservation') > 0 ? (
+            <Badge tone="warning" icon={Clock} pulse>
+              {tabCount('website_reservation')} {lang === 'fr' ? 'à traiter' : 'للمعالجة'}
+            </Badge>
+          ) : undefined
+        }
+      />
 
-        {/* Search */}
-        <div className="relative w-full sm:w-72">
-          <Search className="absolute start-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4 pointer-events-none" />
-          <input
-            type="text"
-            placeholder={lang === 'fr' ? 'Rechercher...' : 'البحث...'}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full ps-10 pe-4 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-          />
-        </div>
-      </div>
+      {/* ── Filtres par état, avec leur compteur ───────────────────────────── */}
+      <Toolbar>
+        <SegmentedTabs
+          value={filterStatus}
+          onChange={setFilterStatus}
+          options={[
+            { value: 'website_reservation' as const, label: lang === 'fr' ? 'Nouvelles' : 'جديدة',  count: tabCount('website_reservation') },
+            { value: 'accepted'            as const, label: lang === 'fr' ? 'Acceptées' : 'مقبولة', count: tabCount('accepted') },
+            { value: 'completed'           as const, label: lang === 'fr' ? 'Terminées' : 'منتهية', count: tabCount('completed') },
+            { value: 'cancelled'           as const, label: lang === 'fr' ? 'Annulées'  : 'ملغاة',  count: tabCount('cancelled') },
+            { value: 'all'                 as const, label: lang === 'fr' ? 'Toutes'    : 'الكل',   count: tabCount('all') },
+          ]}
+        />
+        <SearchField
+          value={searchQuery}
+          onChange={setSearchQuery}
+          placeholder={lang === 'fr' ? 'Rechercher une commande…' : 'البحث عن طلب…'}
+          className="flex-1 min-w-[12rem] max-w-sm"
+        />
+      </Toolbar>
 
-      {/* Onglets — toutes les commandes du site restent consultables ici */}
-      <div className="flex flex-wrap gap-2 p-1.5 bg-white border border-slate-200 rounded-2xl shadow-sm">
-        {([
-          { key: 'website_reservation' as const, label: lang === 'fr' ? 'Nouvelles'  : 'جديدة' },
-          { key: 'accepted'            as const, label: lang === 'fr' ? 'Acceptées'  : 'مقبولة' },
-          { key: 'completed'           as const, label: lang === 'fr' ? 'Terminées'  : 'منتهية' },
-          { key: 'cancelled'           as const, label: lang === 'fr' ? 'Annulées'   : 'ملغاة' },
-          { key: 'all'                 as const, label: lang === 'fr' ? 'Toutes'     : 'الكل' },
-        ]).map(tab => (
-          <button
-            key={tab.key}
-            onClick={() => setFilterStatus(tab.key)}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all ${
-              filterStatus === tab.key
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
-            }`}
-          >
-            {tab.label}
-            <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black ${
-              filterStatus === tab.key ? 'bg-white/20' : 'bg-slate-100 text-slate-600'
-            }`}>
-              {tabCount(tab.key)}
-            </span>
-          </button>
-        ))}
-      </div>
-
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div className="bg-gradient-to-r from-yellow-50 to-amber-50 rounded-2xl p-6 border border-yellow-200">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 bg-yellow-100 rounded-xl flex items-center justify-center">
-              <Clock className="w-6 h-6 text-yellow-600" />
-            </div>
-            <div>
-              <p className="text-sm text-yellow-600 font-bold">{lang === 'fr' ? 'Nouvelles (à traiter)' : 'جديدة (للمعالجة)'}</p>
-              <p className="text-2xl font-black text-yellow-900">{tabCount('website_reservation')}</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-gradient-to-r from-green-50 to-emerald-50 rounded-2xl p-6 border border-green-200">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 bg-green-100 rounded-xl flex items-center justify-center">
-              <CheckCircle className="w-6 h-6 text-green-600" />
-            </div>
-            <div>
-              <p className="text-sm text-green-600 font-bold">{lang === 'fr' ? 'Acceptées' : 'مقبولة'}</p>
-              <p className="text-2xl font-black text-green-900">{tabCount('accepted')}</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-gradient-to-r from-red-50 to-pink-50 rounded-2xl p-6 border border-red-200">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 bg-red-100 rounded-xl flex items-center justify-center">
-              <XCircle className="w-6 h-6 text-red-600" />
-            </div>
-            <div>
-              <p className="text-sm text-red-600 font-bold">{lang === 'fr' ? 'Annulées' : 'ملغاة'}</p>
-              <p className="text-2xl font-black text-red-900">{tabCount('cancelled')}</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-gradient-to-r from-indigo-50 to-blue-50 rounded-2xl p-6 border border-indigo-200">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 bg-indigo-100 rounded-xl flex items-center justify-center">
-              <CheckCircle className="w-6 h-6 text-indigo-600" />
-            </div>
-            <div>
-              <p className="text-sm text-indigo-600 font-bold">{lang === 'fr' ? 'Total' : 'المجموع'}</p>
-              <p className="text-2xl font-black text-indigo-900">{orders.length}</p>
-            </div>
-          </div>
-        </div>
-      </div>
+      {/* ── Indicateurs ────────────────────────────────────────────────────── */}
+      <StatRow cols={4}>
+        <StatTile index={0} tone="warning" icon={Clock}
+          value={tabCount('website_reservation')}
+          label={lang === 'fr' ? 'Nouvelles · à traiter' : 'جديدة · للمعالجة'} />
+        <StatTile index={1} tone="success" icon={CheckCircle}
+          value={tabCount('accepted')}
+          label={lang === 'fr' ? 'Acceptées' : 'مقبولة'} />
+        <StatTile index={2} tone="danger" icon={XCircle}
+          value={tabCount('cancelled')}
+          label={lang === 'fr' ? 'Annulées' : 'ملغاة'} />
+        <StatTile index={3} tone="info" icon={ShoppingCart}
+          value={orders.length}
+          label={lang === 'fr' ? 'Total des commandes' : 'إجمالي الطلبات'} />
+      </StatRow>
 
       {/* Orders Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         {isLoading ? (
-          // Loading state
-          <div className="col-span-full flex flex-col items-center justify-center py-12">
-            <Loader className="w-12 h-12 text-blue-600 animate-spin mb-4" />
-            <p className="text-slate-600 font-bold">{lang === 'fr' ? 'Chargement des commandes...' : 'جاري تحميل الطلبات...'}</p>
+          <div className="col-span-full">
+            <LoadingState
+              message={lang === 'fr' ? 'Chargement des commandes…' : 'جاري تحميل الطلبات…'}
+            />
           </div>
         ) : filteredOrders.length === 0 ? (
           // Empty state

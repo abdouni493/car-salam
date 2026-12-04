@@ -1,3 +1,5 @@
+import type React from 'react';
+
 export type Language = 'fr' | 'ar';
 
 export type UserRole = 'admin' | 'worker' | 'driver';
@@ -9,14 +11,27 @@ export interface User {
   avatar: string;
 }
 
+/**
+ * Entrée de la barre latérale.
+ *
+ * `icon` porte un composant d'icône (lucide-react) et non plus un émoji :
+ * une icône vectorielle reste nette à toute taille, prend la couleur du
+ * thème (impossible avec un émoji, dont la couleur est dans la police) et
+ * s'aligne optiquement avec les autres. `group` range l'entrée sous un
+ * intitulé de section, pour que quatorze liens ne forment pas un mur.
+ */
 export interface SidebarItem {
   id: string;
   label: {
     fr: string;
     ar: string;
   };
-  icon: string;
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+  group: SidebarGroupId;
 }
+
+/** Les familles d'écrans du back-office, dans l'ordre d'affichage. */
+export type SidebarGroupId = 'pilotage' | 'exploitation' | 'repertoire' | 'finance' | 'web' | 'systeme';
 
 /** 'personal' = véhicule de l'agence · 'consignment' = véhicule confié par un tiers. */
 export type OwnershipType = 'personal' | 'consignment';

@@ -6,7 +6,14 @@ import {
   ShieldCheck, Droplets, Link as LinkIcon, ChevronDown,
   Phone, MapPin, Briefcase, CreditCard, AlertCircle, Clock,
   Building, FileText, Printer, Handshake, Wallet, Receipt, PieChart,
+  FileBarChart,
 } from 'lucide-react';
+import {
+  // `Section` est aliasé : ce fichier déclare déjà son propre `Section`, qui
+  // est un ACCORDÉON (titre cliquable, contenu dépliable) — un composant
+  // différent de la section encadrée du système.
+  PageHeader, Section as DsSection, Field, Input, Button, Notice, LoadingState,
+} from './ui';
 import {
   Language, Car, Client, ReservationDetails, Worker,
   StoreExpense, VehicleExpense, MaintenanceAlert, WebsiteOrder, ExpenseType,
@@ -883,104 +890,59 @@ const ReportsPage: React.FC<{ lang: Language }> = ({ lang }) => {
 
   return (
     <div className="space-y-6 pb-10">
-      {/* ── En-tête ── */}
-      <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="relative overflow-hidden rounded-3xl bg-slate-900 text-white shadow-xl ring-1 ring-slate-900/10"
-      >
-        <div className="absolute inset-0 bg-gradient-to-br from-blue-800 via-slate-900 to-slate-900" />
-        <div
-          className="absolute inset-0 opacity-[0.06]"
-          style={{
-            backgroundImage:
-              'linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)',
-            backgroundSize: '28px 28px',
-          }}
-        />
-        <div className="relative p-6 sm:p-8">
-          <div className="mb-6 flex items-center gap-3.5">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10 ring-1 ring-white/20">
-              <BarChart3 size={22} />
-            </div>
-            <div>
-              <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
-                {T('Rapports complets', 'التقارير الشاملة', lang)}
-              </h1>
-              <p className="mt-0.5 text-sm text-slate-300">
-                {T(
-                  'Locations, commissions, dépenses et bénéfice — avec le détail de chaque calcul',
-                  'الإيجارات والعمولات والمصاريف والأرباح — مع تفصيل كل عملية حسابية',
-                  lang,
-                )}
-              </p>
-            </div>
-          </div>
+      <PageHeader
+        icon={FileBarChart}
+        title={T('Rapports complets', 'التقارير الشاملة', lang)}
+        subtitle={T(
+          'Locations · commissions · dépenses · bénéfice',
+          'الإيجارات · العمولات · المصاريف · الأرباح',
+          lang
+        )}
+      />
 
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-            <div>
-              <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-slate-300">
-                {T('Date de début', 'تاريخ البداية', lang)}
-              </label>
-              <input
-                type="date"
-                value={startDate}
-                onChange={e => { setStartDate(e.target.value); setData(null); }}
-                className={fieldCls}
-              />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-slate-300">
-                {T('Date de fin', 'تاريخ النهاية', lang)}
-              </label>
-              <input
-                type="date"
-                value={endDate}
-                onChange={e => { setEndDate(e.target.value); setData(null); }}
-                className={fieldCls}
-              />
-            </div>
-            <div className="flex items-end">
-              <motion.button
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-                onClick={generate}
-                disabled={isGenerating}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-white px-6 py-2.5 text-sm font-bold text-slate-900 shadow-lg transition hover:bg-slate-100 disabled:opacity-60"
-              >
-                {isGenerating ? (
-                  <>
-                    <Loader2 size={16} className="animate-spin" />
-                    {T('Chargement…', 'جاري التحميل…', lang)}
-                  </>
-                ) : (
-                  <>
-                    <BarChart3 size={16} />
-                    {T('Générer le rapport', 'توليد التقرير', lang)}
-                  </>
-                )}
-              </motion.button>
-            </div>
+      {/* ── Période du rapport ──
+          Les deux bornes et le bouton forment un seul bloc : on les lit de
+          gauche à droite comme une phrase — « du … au … , générer ». */}
+      <DsSection title={T('Période du rapport', 'فترة التقرير', lang)} icon={Calendar}>
+        <div className="grid grid-cols-1 gap-3 p-4 md:grid-cols-3">
+          <Field label={T('Date de début', 'تاريخ البداية', lang)}>
+            <Input
+              type="date"
+              value={startDate}
+              onChange={e => { setStartDate(e.target.value); setData(null); }}
+            />
+          </Field>
+          <Field label={T('Date de fin', 'تاريخ النهاية', lang)}>
+            <Input
+              type="date"
+              value={endDate}
+              onChange={e => { setEndDate(e.target.value); setData(null); }}
+            />
+          </Field>
+          <div className="flex items-end">
+            <Button
+              variant="primary"
+              icon={BarChart3}
+              block
+              loading={isGenerating}
+              onClick={generate}
+            >
+              {isGenerating
+                ? T('Chargement…', 'جاري التحميل…', lang)
+                : T('Générer le rapport', 'توليد التقرير', lang)}
+            </Button>
           </div>
         </div>
-      </motion.div>
+      </DsSection>
 
       {isGenerating && (
-        <div className="flex items-center justify-center py-16">
-          <div className="text-center">
-            <Loader2 className="mx-auto mb-2 h-9 w-9 animate-spin text-blue-600" />
-            <p className="text-sm font-semibold text-slate-500">
-              {T('Chargement des données…', 'جاري تحميل البيانات…', lang)}
-            </p>
-          </div>
-        </div>
+        <LoadingState message={T('Chargement des données…', 'جاري تحميل البيانات…', lang)} />
       )}
 
       {error && (
-        <div className="flex items-center gap-3 rounded-2xl bg-rose-50 p-4 ring-1 ring-rose-200">
-          <AlertTriangle className="h-5 w-5 shrink-0 text-rose-500" />
-          <p className="text-sm font-semibold text-rose-700">{error}</p>
-        </div>
+        <Notice tone="error" icon={AlertTriangle}>
+          {error}
+        </Notice>
       )}
 
       <AnimatePresence>

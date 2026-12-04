@@ -5,7 +5,12 @@ import { RenderService } from '../services/RenderService';
 import { PrintService } from '../services/PrintService';
 import { TemplateSelector } from './TemplateSelector';
 import { TemplateSaveModal } from './TemplateSaveModal';
-import { Printer, Plus, AlertCircle, CheckCircle, Download } from 'lucide-react';
+import {
+  Printer, Plus, AlertCircle, CheckCircle, Download, FileStack, Eye,
+} from 'lucide-react';
+import {
+  Button, Notice, Section, Badge, LoadingState, Modal,
+} from './ui';
 
 interface DynamicDocumentPrinterProps {
   documentType: DocumentType;
@@ -176,83 +181,69 @@ export const DynamicDocumentPrinter: React.FC<DynamicDocumentPrinterProps> = ({
     <div className="space-y-4">
       {/* Error Message */}
       {error && (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4 flex items-start gap-3 text-red-700">
-          <AlertCircle size={20} className="flex-shrink-0 mt-0.5" />
-          <div>{error}</div>
-        </div>
+        <Notice tone="error" icon={AlertCircle}>
+          {error}
+        </Notice>
       )}
 
-      {/* Success Message - Show when template is loaded */}
+      {/* Modèle chargé — le nom en évidence : c'est LUI qui déterminera la
+          mise en page du document imprimé, il ne doit pas se lire en petit. */}
       {!loading && template && (
-        <div className="bg-green-50 border border-green-200 rounded-lg p-4 flex items-start gap-3 text-green-700">
-          <CheckCircle size={20} className="flex-shrink-0 mt-0.5" />
-          <div>
-            <p className="font-semibold">Modèle chargé: {template.name}</p>
-            <p className="text-sm">Prêt à imprimer ou sélectionner un autre modèle</p>
-          </div>
-        </div>
+        <Notice tone="success" icon={CheckCircle}>
+          <span className="block font-bold">Modèle chargé : {template.name}</span>
+          <span className="block font-normal opacity-80 mt-0.5">
+            Prêt à imprimer, ou choisissez un autre modèle.
+          </span>
+        </Notice>
       )}
 
-      {/* Loading State */}
-      {loading && (
-        <div className="flex items-center justify-center py-8">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
-        </div>
-      )}
+      {loading && <LoadingState message="Chargement du modèle…" />}
 
-      {/* Action Buttons */}
+      {/* ══ ACTIONS ══
+          Teintées par intention : bleu/indigo pour imprimer, vert pour
+          enregistrer, neutre pour changer de modèle. */}
       {!loading && (
-        <div className="flex flex-wrap gap-3">
-          <button
-            onClick={handlePrint}
-            disabled={!template || printing}
-            className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 text-white rounded-lg font-semibold transition"
-            title="Imprimer le document"
-          >
-            {printing ? (
-              <>
-                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
-                Impression...
-              </>
-            ) : (
-              <>
-                <Printer size={18} />
-                Imprimer
-              </>
-            )}
-          </button>
-
-          <button
-            onClick={() => setShowSelector(true)}
+        <div className="flex flex-wrap gap-2.5">
+          <Button
+            variant="print"
+            icon={Printer}
+            loading={printing}
             disabled={!template}
-            className="flex items-center gap-2 px-4 py-2 bg-gray-600 hover:bg-gray-700 disabled:bg-gray-400 text-white rounded-lg font-semibold transition"
-            title="Choisir un autre modèle"
+            onClick={handlePrint}
+          >
+            {printing ? 'Impression…' : 'Imprimer'}
+          </Button>
+
+          <Button
+            variant="outline"
+            icon={FileStack}
+            disabled={!template}
+            onClick={() => setShowSelector(true)}
           >
             Autre modèle
-          </button>
+          </Button>
 
-          <button
-            onClick={() => setShowSaveModal(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg font-semibold transition"
-            title="Enregistrer ce modèle"
-          >
-            <Plus size={18} />
-            Enregistrer modèle
-          </button>
+          <Button variant="success" icon={Plus} onClick={() => setShowSaveModal(true)}>
+            Enregistrer le modèle
+          </Button>
 
-          <button
-            onClick={handlePreview}
-            disabled={!template}
-            className="flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 disabled:bg-gray-400 text-white rounded-lg font-semibold transition"
-            title="Prévisualiser"
-          >
+          <Button variant="ghost" icon={Eye} disabled={!template} onClick={handlePreview}>
             Aperçu
-          </button>
+          </Button>
         </div>
       )}
 
-      {/* Template Selector Modal */}
-      {showSelector && (
+      {/* Choix du modèle — présenté dans la coquille de modale commune, avec
+          la même animation d'ouverture que le reste du produit. */}
+      <Modal
+        open={showSelector}
+        onClose={() => setShowSelector(false)}
+        tone="print"
+        size="lg"
+        icon={FileStack}
+        title="Choisir un modèle"
+        subtitle={`Document : ${documentType}`}
+      >
         <TemplateSelector
           documentType={documentType}
           agencyId={agencyId}
@@ -260,9 +251,9 @@ export const DynamicDocumentPrinter: React.FC<DynamicDocumentPrinterProps> = ({
             setTemplate(selectedTemplate);
             setShowSelector(false);
           }}
-          onClose={() => setShowSelector(false)}
+          onCancel={() => setShowSelector(false)}
         />
-      )}
+      </Modal>
 
       {/* Template Save Modal */}
       {showSaveModal && template && (
@@ -278,20 +269,29 @@ export const DynamicDocumentPrinter: React.FC<DynamicDocumentPrinterProps> = ({
         />
       )}
 
-      {/* Template Info */}
+      {/* Récapitulatif du modèle en vigueur */}
       {!loading && template && (
-        <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
-          <h3 className="font-semibold text-gray-800 mb-2">Modèle actuel</h3>
-          <p className="text-sm text-gray-600">
-            <strong>Nom:</strong> {template.name}
-          </p>
-          <p className="text-sm text-gray-600">
-            <strong>Type:</strong> {template.template_type}
-          </p>
-          <p className="text-sm text-gray-600">
-            <strong>Par défaut:</strong> {template.is_default ? 'Oui' : 'Non'}
-          </p>
-        </div>
+        <Section title="Modèle actuel" icon={FileStack}>
+          <dl className="p-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
+            {[
+              { k: 'Nom', v: template.name },
+              { k: 'Type', v: template.template_type },
+            ].map(({ k, v }) => (
+              <div key={k}>
+                <dt className="ds-label">{k}</dt>
+                <dd className="text-sm font-semibold text-saas-text-main mt-1 truncate">{v}</dd>
+              </div>
+            ))}
+            <div>
+              <dt className="ds-label">Par défaut</dt>
+              <dd className="mt-1.5">
+                <Badge tone={template.is_default ? 'success' : 'neutral'}>
+                  {template.is_default ? 'Oui' : 'Non'}
+                </Badge>
+              </dd>
+            </div>
+          </dl>
+        </Section>
       )}
     </div>
   );

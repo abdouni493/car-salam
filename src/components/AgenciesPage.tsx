@@ -3,7 +3,10 @@ import { Agency, Language } from '../types';
 import { AgencyCard } from './AgencyCard';
 import { AgencyModal } from './AgencyModal';
 import { ConfirmModal } from './ConfirmModal';
-import { Plus, Search } from 'lucide-react';
+import { Plus, Search, Building2, AlertTriangle } from 'lucide-react';
+import {
+  PageHeader, Toolbar, SearchField, Button, Badge, Notice, EmptyState, LoadingState,
+} from './ui';
 import { motion, AnimatePresence } from 'motion/react';
 import { DatabaseService } from '../services/DatabaseService';
 
@@ -88,52 +91,42 @@ export const AgenciesPage: React.FC<AgenciesPageProps> = ({ lang }) => {
   };
 
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div className="flex flex-col gap-2">
-        {error && (
-          <div className="bg-red-100 border border-red-400 text-red-800 p-3 rounded-xl mt-2">
-            {error}
-          </div>
-        )}
-        {loading && (
-          <div className="text-center text-saas-text-muted py-4">
-            Chargement des agences...
-          </div>
-        )}
-        <h2 className="text-3xl font-black text-saas-text-main uppercase tracking-tighter">
-          🏢 {lang === 'fr' ? 'Agences' : 'الوكالات'}
-        </h2>
-        <p className="text-saas-text-muted font-bold uppercase text-[10px] tracking-widest">
-          {lang === 'fr' 
-            ? 'Gestion des agences de location' 
-            : 'إدارة وكالات الإيجار'}
-        </p>
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        icon={Building2}
+        title={lang === 'fr' ? 'Agences' : 'الوكالات'}
+        subtitle={lang === 'fr' ? 'Points de location et dépôts' : 'نقاط الإيجار والمستودعات'}
+        meta={
+          !loading ? (
+            <Badge tone="info" icon={Building2}>
+              {filteredAgencies.length} {lang === 'fr' ? 'agences' : 'وكالة'}
+            </Badge>
+          ) : undefined
+        }
+        actions={
+          <Button variant="primary" icon={Plus} onClick={handleAddAgency}>
+            {lang === 'fr' ? 'Nouvelle agence' : 'وكالة جديدة'}
+          </Button>
+        }
+      />
 
-      {/* Controls */}
-      <div className="flex flex-col sm:flex-row gap-4">
-        <div className="flex-1 relative">
-          <Search className="absolute left-4 top-3 text-saas-text-muted" size={18} />
-          <input
-            type="text"
-            placeholder={lang === 'fr' ? 'Rechercher une agence...' : 'ابحث عن وكالة...'}
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="input-saas pl-10"
-          />
-        </div>
-        <button
-          onClick={handleAddAgency}
-          className="btn-saas-primary whitespace-nowrap"
-        >
-          <Plus size={18} />
-          {lang === 'fr' ? 'Nouvelle Agence' : 'وكالة جديدة'}
-        </button>
-      </div>
+      {error && (
+        <Notice tone="error" icon={AlertTriangle}>
+          {error}
+        </Notice>
+      )}
+
+      <Toolbar>
+        <SearchField
+          value={searchTerm}
+          onChange={setSearchTerm}
+          placeholder={lang === 'fr' ? 'Rechercher une agence…' : 'ابحث عن وكالة…'}
+          className="flex-1 min-w-[12rem]"
+        />
+      </Toolbar>
 
       {/* Agencies Grid */}
-      <motion.div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <motion.div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         <AnimatePresence mode="popLayout">
           {filteredAgencies.length > 0 ? (
             filteredAgencies.map((agency) => (
@@ -146,19 +139,22 @@ export const AgenciesPage: React.FC<AgenciesPageProps> = ({ lang }) => {
               />
             ))
           ) : (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.9 }}
-              className="col-span-full glass-card p-12 flex items-center justify-center text-center"
-            >
-              <div className="space-y-4">
-                <div className="text-6xl opacity-30">🏢</div>
-                <p className="text-saas-text-muted font-semibold">
-                  {lang === 'fr' ? 'Aucune agence trouvée' : 'لم يتم العثور على وكالات'}
-                </p>
-              </div>
-            </motion.div>
+            <div className="col-span-full">
+              <EmptyState
+                icon={Building2}
+                title={lang === 'fr' ? 'Aucune agence' : 'لا توجد وكالات'}
+                message={
+                  lang === 'fr'
+                    ? 'Aucune agence ne correspond à cette recherche.'
+                    : 'لا توجد وكالة تطابق هذا البحث.'
+                }
+                action={
+                  <Button variant="primary" icon={Plus} onClick={handleAddAgency}>
+                    {lang === 'fr' ? 'Nouvelle agence' : 'وكالة جديدة'}
+                  </Button>
+                }
+              />
+            </div>
           )}
         </AnimatePresence>
       </motion.div>

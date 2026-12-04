@@ -1,10 +1,81 @@
-import React, { useState, useEffect } from 'react';
+/**
+ * ══════════════════════════════════════════════════════════════════════════
+ * SETTINGS — agence · profil & sécurité · base de données
+ * ──────────────────────────────────────────────────────────────────────────
+ * L'écran s'appelait « Configuration » et criait en émojis : un titre 🛠️,
+ * trois bandeaux dégradés (rouge, bleu, vert) qui se disputaient l'attention,
+ * et des labels préfixés 📞 📱 🏦 🖼️ 🔑 🔐. Il est renommé « Settings » et
+ * repose maintenant sur les briques du système.
+ *
+ * TROIS DÉCISIONS :
+ *
+ *  1. UN SEUL ACCENT PAR ÉCRAN. Les en-têtes de section ne sont plus des
+ *     aplats colorés : la couleur est réservée à ce qui agit (le bouton) et
+ *     à ce qui prévient (le bandeau d'alerte).
+ *
+ *  2. L'APERÇU EST LE CONTRÔLE. Logo et photo de profil se changent en
+ *     cliquant sur la vignette elle-même ; le bouton reste pour qui ne
+ *     devinerait pas. Le cadre est en pointillé tant qu'il est vide.
+ *
+ *  3. LE DANGER SE DIT AVANT LE CLIC. La restauration écrase la base : son
+ *     avertissement est sous le bouton, pas dans la notification d'après.
+ *
+ * Les formulaires sont en deux colonnes à partir de `lg` : l'ancienne
+ * colonne unique faisait défiler sur deux écrans ce qui tient sur un.
+ * ══════════════════════════════════════════════════════════════════════════
+ */
+import React, { useState, useEffect, useRef } from 'react';
 import { Language, User } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
-import { X } from 'lucide-react';
+import {
+  Settings,
+  Building2,
+  ShieldCheck,
+  Database,
+  Store,
+  MessageSquareQuote,
+  MapPin,
+  Phone,
+  Smartphone,
+  Landmark,
+  Image as ImageIcon,
+  Camera,
+  UserRound,
+  UserCog,
+  KeyRound,
+  AtSign,
+  Lock,
+  Save,
+  RotateCcw,
+  Download,
+  Upload,
+  CheckCircle2,
+  AlertCircle,
+  Info,
+  CloudUpload,
+  History,
+  FileJson,
+} from 'lucide-react';
 import { DatabaseService } from '../services/DatabaseService';
 import { supabase } from '../supabase';
 import { sessionService } from '../utils/sessionService';
+import {
+  PageHeader,
+  Section,
+  Toolbar,
+  SegmentedTabs,
+  Field,
+  Input,
+  Textarea,
+  Button,
+  Badge,
+  Notice,
+  LoadingState,
+  pageVariants,
+  staggerContainer,
+  staggerItem,
+  springSnappy,
+} from './ui';
 
 interface ConfigPageProps {
   lang: Language;
@@ -26,6 +97,9 @@ export const ConfigPage: React.FC<ConfigPageProps> = ({ lang, user }) => {
     bankNumber: '',
     logo: '',
   });
+  /** Copie des valeurs telles qu'elles sont en base : « Annuler » y revient.
+      L'ancien bouton Annuler n'avait aucun gestionnaire — il ne faisait rien. */
+  const pristineGeneral = useRef(generalData);
 
   // Deux natures de comptes, deux chemins d'écriture :
   //  • admin   → compte Supabase Auth (auth.users + `profiles`). Une fois sa
@@ -71,7 +145,7 @@ export const ConfigPage: React.FC<ConfigPageProps> = ({ lang, user }) => {
         // quel à la sauvegarde, et ces exemples ("Luxdrive Premium", un logo
         // picsum.photos…) finissaient enregistrés comme identité de l'agence.
         const websiteSettings = await DatabaseService.getWebsiteSettings();
-        setGeneralData({
+        const loadedGeneral = {
           agencyName: websiteSettings.name || '',
           slogan: websiteSettings.description || '',
           address: websiteSettings.address || '',
@@ -79,7 +153,9 @@ export const ConfigPage: React.FC<ConfigPageProps> = ({ lang, user }) => {
           phoneNumber2: websiteSettings.phone_number_2 || '',
           bankNumber: websiteSettings.bank_number || '',
           logo: websiteSettings.logo || '',
-        });
+        };
+        pristineGeneral.current = loadedGeneral;
+        setGeneralData(loadedGeneral);
 
         // Profil + sécurité.
         // Admin : sa ligne `profiles` est lisible par tous (policy profiles_public_read).
@@ -151,6 +227,9 @@ export const ConfigPage: React.FC<ConfigPageProps> = ({ lang, user }) => {
         phone: generalData.phone,
       });
 
+      // Ce qui vient d'être écrit devient la nouvelle référence : « Annuler »
+      // ne doit pas ramener les valeurs d'avant la sauvegarde.
+      pristineGeneral.current = generalData;
       setNotification({ type: 'success', message: lang === 'fr' ? 'Informations de l\'agence mises à jour avec succès!' : 'تم تحديث معلومات الوكالة بنجاح!' });
       setTimeout(() => setNotification(null), 4000);
     } catch (error) {
@@ -652,522 +731,557 @@ export const ConfigPage: React.FC<ConfigPageProps> = ({ lang, user }) => {
     }
   };
 
+  /* ── Onglets ───────────────────────────────────────────────────────────── */
+  const tabs = [
+    { value: 'general' as const, label: { fr: 'Général', ar: 'عام' }[lang], icon: Building2 },
+    { value: 'profile' as const, label: { fr: 'Profil & Sécurité', ar: 'الملف والأمان' }[lang], icon: ShieldCheck },
+    { value: 'database' as const, label: { fr: 'Base de données', ar: 'قاعدة البيانات' }[lang], icon: Database },
+  ];
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-saas-bg via-saas-bg-light to-saas-bg p-4 sm:p-6">
-      <div className="max-w-5xl mx-auto">
-        {/* Header */}
-        <motion.div
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-8"
-        >
-          <h1 className="text-4xl font-black uppercase tracking-tighter text-saas-text-main mb-2 flex items-center gap-3">
-            🛠️ {{fr: 'Configuration', ar: 'الإعدادات'}[lang]}
-          </h1>
-          <p className="text-saas-text-muted text-sm font-bold uppercase tracking-widest">
-            {{fr: 'Gérez les paramètres de votre application', ar: 'إدارة إعدادات التطبيق'}[lang]}
-          </p>
-        </motion.div>
+    <div className="space-y-5">
+      <PageHeader
+        icon={Settings}
+        title={{ fr: 'Settings', ar: 'الإعدادات' }[lang]}
+        subtitle={
+          { fr: 'Agence · profil · données', ar: 'الوكالة · الملف · البيانات' }[lang]
+        }
+        meta={
+          <Badge tone={isAdmin ? 'primary' : 'neutral'} icon={isAdmin ? ShieldCheck : UserRound}>
+            {isAdmin
+              ? { fr: 'Administrateur', ar: 'مدير' }[lang]
+              : { fr: 'Employé', ar: 'موظف' }[lang]}
+          </Badge>
+        }
+      />
 
-        {/* Tab Navigation */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className="mb-8 flex flex-col sm:flex-row gap-4"
-        >
-          <button
-            onClick={() => setActiveTab('general')}
-            className={`flex-1 py-3 px-6 rounded-xl font-bold transition-all flex items-center justify-center gap-2 ${
-              activeTab === 'general'
-                ? 'bg-linear-to-r from-saas-primary-start via-saas-primary-via to-saas-primary-end text-white shadow-lg'
-                : 'bg-white border-2 border-saas-border text-saas-text-main hover:border-saas-primary-via'
-            }`}
-          >
-            🏢 {{fr: 'Général', ar: 'عام'}[lang]}
-          </button>
-          <button
-            onClick={() => setActiveTab('profile')}
-            className={`flex-1 py-3 px-6 rounded-xl font-bold transition-all flex items-center justify-center gap-2 ${
-              activeTab === 'profile'
-                ? 'bg-linear-to-r from-saas-primary-start via-saas-primary-via to-saas-primary-end text-white shadow-lg'
-                : 'bg-white border-2 border-saas-border text-saas-text-main hover:border-saas-primary-via'
-            }`}
-          >
-            👤 {{fr: 'Profil & Sécurité', ar: 'الملف والأمان'}[lang]}
-          </button>
-          <button
-            onClick={() => setActiveTab('database')}
-            className={`flex-1 py-3 px-6 rounded-xl font-bold transition-all flex items-center justify-center gap-2 ${
-              activeTab === 'database'
-                ? 'bg-linear-to-r from-saas-primary-start via-saas-primary-via to-saas-primary-end text-white shadow-lg'
-                : 'bg-white border-2 border-saas-border text-saas-text-main hover:border-saas-primary-via'
-            }`}
-          >
-            💾 {{fr: 'Base de données', ar: 'قاعدة البيانات'}[lang]}
-          </button>
-        </motion.div>
+      {/* Les trois onglets : le curseur glisse d'un onglet à l'autre
+          (élément partagé `layoutId`) au lieu de clignoter. */}
+      <Toolbar>
+        <SegmentedTabs value={activeTab} onChange={setActiveTab} options={tabs} />
+      </Toolbar>
 
-        {/* Notification Display */}
-        <AnimatePresence>
-          {notification && (
-            <motion.div
-              initial={{ opacity: 0, y: -10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              className={`mb-6 border rounded-2xl p-4 flex items-center justify-between ${
-                notification.type === 'success'
-                  ? 'bg-green-50 border-green-200'
-                  : 'bg-red-50 border-red-200'
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <div className={notification.type === 'success' ? 'text-green-500' : 'text-red-500'}>
-                  {notification.type === 'success' ? '✅' : '❌'}
-                </div>
-                <p className={`font-medium ${notification.type === 'success' ? 'text-green-700' : 'text-red-700'}`}>
-                  {notification.message}
-                </p>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+      {/* Bandeau de résultat. `mode="popLayout"` évite que l'arrivée du
+          bandeau pousse la page d'un coup : il se superpose puis s'installe. */}
+      <AnimatePresence mode="popLayout">
+        {notification && (
+          <Notice
+            key={notification.message}
+            tone={notification.type === 'success' ? 'success' : 'error'}
+            icon={notification.type === 'success' ? CheckCircle2 : AlertCircle}
+          >
+            {notification.message}
+          </Notice>
+        )}
+      </AnimatePresence>
 
-        {/* Loading State */}
-        {loading ? (
-          <div className="flex items-center justify-center py-20">
-            <div className="text-center">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-saas-primary-via mx-auto mb-4"></div>
-              <p className="text-saas-text-muted font-bold">
-                {{fr: 'Chargement des paramètres...', ar: 'جاري تحميل الإعدادات...'}[lang]}
-              </p>
-            </div>
-          </div>
-        ) : (
-          <AnimatePresence mode="wait">
-            {/* GENERAL TAB */}
-            {activeTab === 'general' && (
+      {loading ? (
+        <LoadingState
+          message={
+            { fr: 'Chargement des paramètres…', ar: 'جاري تحميل الإعدادات…' }[lang]
+          }
+        />
+      ) : (
+        /* `mode="wait"` : l'onglet sortant s'efface AVANT que le suivant
+           n'entre — deux formulaires superposés seraient illisibles. */
+        <AnimatePresence mode="wait">
+          {/* ══════════════════════════════════════════════════════════════
+              ONGLET GÉNÉRAL — identité de l'agence
+              ══════════════════════════════════════════════════════════════ */}
+          {activeTab === 'general' && (
             <motion.div
               key="general"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              className="bg-white rounded-[2rem] shadow-lg border border-saas-border overflow-hidden"
+              variants={pageVariants}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
             >
-              <div className="p-6 border-b border-saas-border bg-linear-to-r from-saas-primary-start via-saas-primary-via to-saas-primary-end text-white">
-                <h2 className="text-2xl font-black uppercase tracking-tighter flex items-center gap-3">
-                  🏢 {{fr: 'Informations de l\'agence', ar: 'معلومات الوكالة'}[lang]}
-                </h2>
-              </div>
+              <Section
+                title={{ fr: "Informations de l'agence", ar: 'معلومات الوكالة' }[lang]}
+                icon={Building2}
+              >
+                <form className="p-5 space-y-5" onSubmit={handleSaveAgencyInfo}>
+                  {/* Identité — ce qui s'imprime en tête des contrats. */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <Field
+                      label={{ fr: "Nom de l'enseigne", ar: 'اسم الإشارة' }[lang]}
+                      required
+                      className="lg:col-span-2"
+                    >
+                      <Input
+                        type="text"
+                        name="agencyName"
+                        value={generalData.agencyName}
+                        onChange={handleGeneralChange}
+                        placeholder={{ fr: 'Ex : Car Salam', ar: 'مثال: كار سلام' }[lang]}
+                      />
+                    </Field>
 
-              <form className="p-8 space-y-6" onSubmit={handleSaveAgencyInfo}>
-                {/* Agency Name */}
-                <div className="space-y-2">
-                  <label className="label-saas">{{fr: 'Nom de l\'enseigne *', ar: 'اسم الإشارة *'}[lang]}</label>
-                  <input
-                    type="text"
-                    name="agencyName"
-                    value={generalData.agencyName}
-                    onChange={handleGeneralChange}
-                    placeholder={{fr: 'Ex : Car Salam', ar: 'مثال: كار سلام'}[lang]}
-                    className="input-saas"
-                  />
-                </div>
+                    <Field
+                      label={{ fr: 'Slogan commercial', ar: 'الشعار التجاري' }[lang]}
+                      className="lg:col-span-2"
+                      hint={
+                        {
+                          fr: 'Apparaît sous le nom sur les documents imprimés.',
+                          ar: 'يظهر تحت الاسم في المستندات المطبوعة.',
+                        }[lang]
+                      }
+                    >
+                      <Textarea
+                        name="slogan"
+                        value={generalData.slogan}
+                        onChange={handleGeneralChange}
+                        rows={2}
+                        className="resize-none min-h-0"
+                        placeholder={
+                          {
+                            fr: 'Votre partenaire de confiance en location de véhicules',
+                            ar: 'شريكك الموثوق في تأجير السيارات',
+                          }[lang]
+                        }
+                      />
+                    </Field>
 
-                {/* Slogan */}
-                <div className="space-y-2">
-                  <label className="label-saas">{{fr: 'Slogan commercial', ar: 'الشعار التجاري'}[lang]}</label>
-                  <textarea
-                    name="slogan"
-                    value={generalData.slogan}
-                    onChange={handleGeneralChange}
-                    rows={2}
-                    placeholder={{fr: 'Votre partenaire de confiance en location de véhicules', ar: 'شريكك الموثوق في تأجير السيارات'}[lang]}
-                    className="input-saas resize-none"
-                  />
-                </div>
+                    <Field
+                      label={{ fr: 'Adresse du siège', ar: 'عنوان المقر' }[lang]}
+                      className="lg:col-span-2"
+                    >
+                      <Input
+                        type="text"
+                        name="address"
+                        value={generalData.address}
+                        onChange={handleGeneralChange}
+                      />
+                    </Field>
 
-                {/* Address */}
-                <div className="space-y-2">
-                  <label className="label-saas">{{fr: 'Adresse du siège', ar: 'عنوان المقر'}[lang]}</label>
-                  <input
-                    type="text"
-                    name="address"
-                    value={generalData.address}
-                    onChange={handleGeneralChange}
-                    className="input-saas"
-                  />
-                </div>
+                    <Field label={{ fr: 'Téléphone', ar: 'الهاتف' }[lang]}>
+                      <Input
+                        type="tel"
+                        name="phone"
+                        value={generalData.phone}
+                        onChange={handleGeneralChange}
+                      />
+                    </Field>
 
-                {/* Phone */}
-                <div className="space-y-2">
-                  <label className="label-saas">📞 {{fr: 'Téléphone', ar: 'الهاتف'}[lang]}</label>
-                  <input
-                    type="tel"
-                    name="phone"
-                    value={generalData.phone}
-                    onChange={handleGeneralChange}
-                    className="input-saas"
-                  />
-                </div>
+                    <Field label={{ fr: 'Deuxième numéro', ar: 'رقم الهاتف الثاني' }[lang]}>
+                      <Input
+                        type="tel"
+                        name="phoneNumber2"
+                        value={generalData.phoneNumber2}
+                        onChange={handleGeneralChange}
+                      />
+                    </Field>
 
-                {/* Second Phone Number */}
-                <div className="space-y-2">
-                  <label className="label-saas">📱 {{fr: 'Deuxième numéro de téléphone', ar: 'رقم الهاتف الثاني'}[lang]}</label>
-                  <input
-                    type="tel"
-                    name="phoneNumber2"
-                    value={generalData.phoneNumber2}
-                    onChange={handleGeneralChange}
-                    className="input-saas"
-                  />
-                </div>
+                    <Field
+                      label={{ fr: 'Numéro de compte bancaire', ar: 'رقم الحساب البنكي' }[lang]}
+                      className="lg:col-span-2"
+                      hint={
+                        {
+                          fr: 'Imprimé sur les factures pour le règlement par virement.',
+                          ar: 'يُطبع على الفواتير للدفع بالتحويل.',
+                        }[lang]
+                      }
+                    >
+                      <Input
+                        type="text"
+                        name="bankNumber"
+                        value={generalData.bankNumber}
+                        onChange={handleGeneralChange}
+                      />
+                    </Field>
+                  </div>
 
-                {/* Bank Number */}
-                <div className="space-y-2">
-                  <label className="label-saas">🏦 {{fr: 'Numéro de compte bancaire', ar: 'رقم الحساب البنكي'}[lang]}</label>
-                  <input
-                    type="text"
-                    name="bankNumber"
-                    value={generalData.bankNumber}
-                    onChange={handleGeneralChange}
-                    className="input-saas"
-                  />
-                </div>
+                  {/* Logo — l'aperçu EST le contrôle : on clique dessus. */}
+                  <div className="ds-well p-4">
+                    <p className="ds-label mb-3 flex items-center gap-1.5">
+                      <ImageIcon size={13} />
+                      {{ fr: "Logo de l'agence", ar: 'شعار الوكالة' }[lang]}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-4">
+                      <motion.label
+                        whileHover={{ scale: 1.04 }}
+                        whileTap={{ scale: 0.97 }}
+                        transition={springSnappy}
+                        className={`ds-avatar-frame w-20 h-20 rounded-xl cursor-pointer ${
+                          generalData.logo ? 'ds-avatar-frame-filled' : ''
+                        }`}
+                      >
+                        <input type="file" accept="image/*" onChange={handleLogoUpload} className="hidden" />
+                        {generalData.logo ? (
+                          <img
+                            src={generalData.logo}
+                            alt="Logo"
+                            className="w-full h-full object-cover"
+                            referrerPolicy="no-referrer"
+                          />
+                        ) : (
+                          <ImageIcon size={24} />
+                        )}
+                      </motion.label>
 
-                {/* Logo */}
-                <div className="space-y-4">
-                  <label className="label-saas">🖼️ {{fr: 'Logo de l\'agence', ar: 'شعار الوكالة'}[lang]}</label>
-                  <div className="flex gap-6 items-start">
-                    <div className="w-24 h-24 rounded-lg overflow-hidden border-2 border-saas-border bg-saas-bg flex items-center justify-center flex-shrink-0">
-                      {generalData.logo ? (
-                        <img src={generalData.logo} alt="Logo" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
-                      ) : (
-                        <span className="text-4xl">🏢</span>
-                      )}
-                    </div>
-                    <div className="flex-1">
-                      <label className="block">
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={handleLogoUpload}
-                          className="hidden"
-                        />
-                        <span className="btn-saas-primary px-6 py-3 inline-block cursor-pointer">
-                          {{fr: 'Changer le logo', ar: 'تغيير الشعار'}[lang]}
-                        </span>
-                      </label>
-                      <p className="text-xs text-saas-text-muted mt-2">
-                        {{fr: 'Format recommandé: PNG ou JPG (500x500px)', ar: 'الصيغة الموصى بها: PNG أو JPG (500x500px)'}[lang]}
-                      </p>
+                      <div className="min-w-0 flex-1">
+                        <label className="inline-block">
+                          <input type="file" accept="image/*" onChange={handleLogoUpload} className="hidden" />
+                          <span className="ds-btn ds-btn-outline h-9 px-3.5 text-xs gap-2 rounded-lg cursor-pointer inline-flex">
+                            <CloudUpload size={14} />
+                            {{ fr: 'Changer le logo', ar: 'تغيير الشعار' }[lang]}
+                          </span>
+                        </label>
+                        <p className="ds-field-hint mt-2">
+                          {
+                            {
+                              fr: 'PNG ou JPG, idéalement carré (500 × 500 px).',
+                              ar: 'PNG أو JPG، مربع بشكل مثالي (500 × 500).',
+                            }[lang]
+                          }
+                        </p>
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                {/* Save Button */}
-                <div className="flex gap-3 pt-6 border-t border-saas-border">
-                  <button
-                    type="button"
-                    className="flex-1 py-3 px-4 rounded-lg font-bold text-sm bg-white border-2 border-saas-border hover:bg-saas-bg-light transition-colors text-saas-text-main"
-                  >
-                    {{fr: 'Annuler', ar: 'إلغاء'}[lang]}
-                  </button>
-                  <button
-                    type="submit"
-                    className="flex-1 btn-saas-primary py-3"
-                  >
-                    {{fr: 'Enregistrer les modifications', ar: 'حفظ التغييرات'}[lang]}
-                  </button>
-                </div>
-              </form>
+                  <div className="flex flex-col sm:flex-row gap-2.5 pt-4 border-t border-saas-border">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      icon={RotateCcw}
+                      block
+                      onClick={() => setGeneralData(pristineGeneral.current)}
+                    >
+                      {{ fr: 'Annuler', ar: 'إلغاء' }[lang]}
+                    </Button>
+                    <Button type="submit" variant="primary" icon={Save} block>
+                      {{ fr: 'Enregistrer les modifications', ar: 'حفظ التغييرات' }[lang]}
+                    </Button>
+                  </div>
+                </form>
+              </Section>
             </motion.div>
           )}
 
-          {/* PROFILE & SECURITY TAB */}
+          {/* ══════════════════════════════════════════════════════════════
+              ONGLET PROFIL & SÉCURITÉ — deux sections distinctes, parce que
+              ce sont deux écritures distinctes (profil / identifiants).
+              ══════════════════════════════════════════════════════════════ */}
           {activeTab === 'profile' && (
             <motion.div
               key="profile"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              className="space-y-6"
+              variants={pageVariants}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+              className="space-y-4"
             >
-              {/* Profile Section */}
-              <div className="bg-white rounded-[2rem] shadow-lg border border-saas-border overflow-hidden">
-                <div className="p-6 border-b border-saas-border bg-linear-to-r from-blue-500 via-blue-600 to-blue-700 text-white">
-                  <h2 className="text-2xl font-black uppercase tracking-tighter">👤 {{fr: 'Mon Profil', ar: 'ملفي الشخصي'}[lang]}</h2>
-                </div>
+              <Section title={{ fr: 'Mon profil', ar: 'ملفي الشخصي' }[lang]} icon={UserCog}>
+                <form className="p-5 space-y-5" onSubmit={handleSaveProfile}>
+                  <div className="flex flex-wrap items-center gap-4">
+                    <motion.label
+                      whileHover={{ scale: 1.04 }}
+                      whileTap={{ scale: 0.97 }}
+                      transition={springSnappy}
+                      className={`ds-avatar-frame w-20 h-20 rounded-full cursor-pointer ${
+                        profileData.profilePhoto ? 'ds-avatar-frame-filled' : ''
+                      }`}
+                    >
+                      <input type="file" accept="image/*" onChange={handleProfilePhotoUpload} className="hidden" />
+                      {profileData.profilePhoto ? (
+                        <img
+                          src={profileData.profilePhoto}
+                          alt="Profile"
+                          className="w-full h-full object-cover"
+                          referrerPolicy="no-referrer"
+                        />
+                      ) : (
+                        <UserRound size={26} />
+                      )}
+                    </motion.label>
 
-                <form className="p-8 space-y-6" onSubmit={handleSaveProfile}>
-                  {/* Profile Photo */}
-                  <div className="space-y-4">
-                    <label className="label-saas">📸 {{fr: 'Photo de profil', ar: 'صورة الملف'}[lang]}</label>
-                    <div className="flex gap-6 items-start">
-                      <div className="w-24 h-24 rounded-full overflow-hidden border-3 border-saas-primary-via shadow-lg flex items-center justify-center flex-shrink-0 bg-saas-bg">
-                        {profileData.profilePhoto ? (
-                          <img src={profileData.profilePhoto} alt="Profile" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
-                        ) : (
-                          <span className="text-4xl">👤</span>
-                        )}
-                      </div>
-                      <div className="flex-1">
-                        <label className="block">
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={handleProfilePhotoUpload}
-                            className="hidden"
-                          />
-                          <span className="btn-saas-primary px-6 py-3 inline-block cursor-pointer">
-                            {{fr: 'Changer la photo', ar: 'تغيير الصورة'}[lang]}
-                          </span>
-                        </label>
-                      </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold text-saas-text-main truncate">{profileData.name || user.name}</p>
+                      <p className="ds-field-hint mt-0.5 truncate">{user.email}</p>
+                      <label className="inline-block mt-2.5">
+                        <input type="file" accept="image/*" onChange={handleProfilePhotoUpload} className="hidden" />
+                        <span className="ds-btn ds-btn-outline h-9 px-3.5 text-xs gap-2 rounded-lg cursor-pointer inline-flex">
+                          <Camera size={14} />
+                          {{ fr: 'Changer la photo', ar: 'تغيير الصورة' }[lang]}
+                        </span>
+                      </label>
                     </div>
                   </div>
 
-                  {/* Name */}
-                  <div className="space-y-2">
-                    <label className="label-saas">👤 {{fr: 'Nom complet', ar: 'الاسم الكامل'}[lang]}</label>
-                    <input
-                      type="text"
-                      name="name"
-                      value={profileData.name}
-                      onChange={handleProfileChange}
-                      className="input-saas"
-                    />
-                  </div>
+                  <Field label={{ fr: 'Nom complet', ar: 'الاسم الكامل' }[lang]}>
+                    <Input type="text" name="name" value={profileData.name} onChange={handleProfileChange} />
+                  </Field>
 
                   {/* Un employé n'a pas de session Supabase : son mot de passe est
                       la seule preuve d'identité acceptée par la RPC de mise à jour. */}
                   {!isAdmin && (
-                    <div className="space-y-2">
-                      <label className="label-saas">🔑 {{fr: 'Mot de passe actuel', ar: 'كلمة المرور الحالية'}[lang]}</label>
-                      <input
+                    <Field
+                      label={{ fr: 'Mot de passe actuel', ar: 'كلمة المرور الحالية' }[lang]}
+                      hint={
+                        {
+                          fr: 'Requis pour confirmer les modifications de votre profil.',
+                          ar: 'مطلوب لتأكيد تعديلات ملفك الشخصي.',
+                        }[lang]
+                      }
+                    >
+                      <Input
                         type="password"
                         value={profilePassword}
-                        onChange={e => setProfilePassword(e.target.value)}
+                        onChange={(e) => setProfilePassword(e.target.value)}
                         placeholder="••••••••"
                         autoComplete="current-password"
-                        className="input-saas"
                       />
-                      <p className="text-xs text-saas-text-muted">
-                        {{fr: 'Requis pour confirmer les modifications de votre profil.', ar: 'مطلوب لتأكيد تعديلات ملفك الشخصي.'}[lang]}
-                      </p>
-                    </div>
+                    </Field>
                   )}
 
-                  {/* Save Button */}
-                  <div className="flex gap-3 pt-6 border-t border-saas-border">
-                    <button
+                  <div className="flex flex-col sm:flex-row gap-2.5 pt-4 border-t border-saas-border">
+                    <Button
                       type="button"
-                      onClick={() => { setProfileData(prev => ({ ...prev, name: user.name })); setProfilePassword(''); }}
+                      variant="outline"
+                      icon={RotateCcw}
+                      block
                       disabled={savingProfile}
-                      className="flex-1 py-3 px-4 rounded-lg font-bold text-sm bg-white border-2 border-saas-border hover:bg-saas-bg-light transition-colors text-saas-text-main disabled:opacity-50"
+                      onClick={() => {
+                        setProfileData((prev) => ({ ...prev, name: user.name }));
+                        setProfilePassword('');
+                      }}
                     >
-                      {{fr: 'Annuler', ar: 'إلغاء'}[lang]}
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={savingProfile}
-                      className="flex-1 btn-saas-primary py-3 disabled:opacity-60"
-                    >
+                      {{ fr: 'Annuler', ar: 'إلغاء' }[lang]}
+                    </Button>
+                    <Button type="submit" variant="primary" icon={Save} block loading={savingProfile}>
                       {savingProfile
-                        ? {fr: 'Enregistrement…', ar: 'جاري الحفظ…'}[lang]
-                        : {fr: 'Enregistrer', ar: 'حفظ'}[lang]}
-                    </button>
+                        ? { fr: 'Enregistrement…', ar: 'جاري الحفظ…' }[lang]
+                        : { fr: 'Enregistrer', ar: 'حفظ' }[lang]}
+                    </Button>
                   </div>
                 </form>
-              </div>
+              </Section>
 
-              {/* Security Section */}
-              <div className="bg-white rounded-[2rem] shadow-lg border border-saas-border overflow-hidden">
-                <div className="p-6 border-b border-saas-border bg-linear-to-r from-red-500 via-red-600 to-red-700 text-white">
-                  <h2 className="text-2xl font-black uppercase tracking-tighter flex items-center gap-3">
-                    🛡️ {{fr: 'Informations de Connexion', ar: 'معلومات تسجيل الدخول'}[lang]}
-                  </h2>
-                </div>
+              <Section
+                title={{ fr: 'Informations de connexion', ar: 'معلومات تسجيل الدخول' }[lang]}
+                icon={KeyRound}
+              >
+                <form className="p-5 space-y-5" onSubmit={handleSaveSecurity}>
+                  <Notice tone="info" icon={Info}>
+                    {
+                      {
+                        fr: "Ces champs décident de la façon dont vous vous connectez. Le mot de passe actuel est exigé pour chaque changement.",
+                        ar: 'هذه الحقول تحدد طريقة تسجيل دخولك. كلمة المرور الحالية مطلوبة لكل تغيير.',
+                      }[lang]
+                    }
+                  </Notice>
 
-                <form className="p-8 space-y-6" onSubmit={handleSaveSecurity}>
-                  {/* Username */}
-                  <div className="space-y-2">
-                    <label className="label-saas">👤 {{fr: 'Nom d\'utilisateur', ar: 'اسم المستخدم'}[lang]}</label>
-                    <input
-                      type="text"
-                      name="username"
-                      value={securityData.username}
-                      onChange={handleSecurityChange}
-                      autoComplete="username"
-                      className="input-saas"
-                    />
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <Field label={{ fr: "Nom d'utilisateur", ar: 'اسم المستخدم' }[lang]}>
+                      <Input
+                        type="text"
+                        name="username"
+                        value={securityData.username}
+                        onChange={handleSecurityChange}
+                        autoComplete="username"
+                      />
+                    </Field>
+
+                    <Field label={{ fr: 'E-mail de récupération', ar: 'البريد الإلكتروني للاستعادة' }[lang]}>
+                      <Input
+                        type="email"
+                        name="email"
+                        value={securityData.email}
+                        onChange={handleSecurityChange}
+                        autoComplete="email"
+                      />
+                    </Field>
+
+                    <Field
+                      label={{ fr: 'Mot de passe actuel', ar: 'كلمة المرور الحالية' }[lang]}
+                      className="lg:col-span-2"
+                      hint={
+                        {
+                          fr: "Requis pour changer l'e-mail ou le mot de passe.",
+                          ar: 'مطلوب لتغيير البريد الإلكتروني أو كلمة المرور.',
+                        }[lang]
+                      }
+                    >
+                      <Input
+                        type="password"
+                        name="currentPassword"
+                        value={securityData.currentPassword}
+                        onChange={handleSecurityChange}
+                        placeholder="••••••••"
+                        autoComplete="current-password"
+                      />
+                    </Field>
+
+                    <Field
+                      label={{ fr: 'Nouveau mot de passe', ar: 'كلمة المرور الجديدة' }[lang]}
+                      hint={
+                        {
+                          fr: 'Laissez vide pour le conserver (6 caractères minimum).',
+                          ar: 'اتركه فارغًا للاحتفاظ به (6 أحرف على الأقل).',
+                        }[lang]
+                      }
+                    >
+                      <Input
+                        type="password"
+                        name="newPassword"
+                        value={securityData.newPassword}
+                        onChange={handleSecurityChange}
+                        placeholder="••••••••"
+                        autoComplete="new-password"
+                      />
+                    </Field>
+
+                    <Field label={{ fr: 'Confirmer le mot de passe', ar: 'تأكيد كلمة المرور' }[lang]}>
+                      <Input
+                        type="password"
+                        name="confirmPassword"
+                        value={securityData.confirmPassword}
+                        onChange={handleSecurityChange}
+                        placeholder="••••••••"
+                        autoComplete="new-password"
+                      />
+                    </Field>
                   </div>
 
-                  {/* Email */}
-                  <div className="space-y-2">
-                    <label className="label-saas">📧 {{fr: 'E-mail de récupération', ar: 'البريد الإلكتروني للاستعادة'}[lang]}</label>
-                    <input
-                      type="email"
-                      name="email"
-                      value={securityData.email}
-                      onChange={handleSecurityChange}
-                      autoComplete="email"
-                      className="input-saas"
-                    />
-                  </div>
-
-                  {/* Mot de passe actuel — exigé pour toute modification d'identifiant */}
-                  <div className="space-y-2">
-                    <label className="label-saas">🔑 {{fr: 'Mot de passe actuel', ar: 'كلمة المرور الحالية'}[lang]}</label>
-                    <input
-                      type="password"
-                      name="currentPassword"
-                      value={securityData.currentPassword}
-                      onChange={handleSecurityChange}
-                      placeholder="••••••••"
-                      autoComplete="current-password"
-                      className="input-saas"
-                    />
-                    <p className="text-xs text-saas-text-muted">
-                      {{fr: 'Requis pour changer l\'e-mail ou le mot de passe.', ar: 'مطلوب لتغيير البريد الإلكتروني أو كلمة المرور.'}[lang]}
-                    </p>
-                  </div>
-
-                  {/* New Password */}
-                  <div className="space-y-2">
-                    <label className="label-saas">🔐 {{fr: 'Nouveau mot de passe', ar: 'كلمة المرور الجديدة'}[lang]}</label>
-                    <input
-                      type="password"
-                      name="newPassword"
-                      value={securityData.newPassword}
-                      onChange={handleSecurityChange}
-                      placeholder="••••••••"
-                      autoComplete="new-password"
-                      className="input-saas"
-                    />
-                    <p className="text-xs text-saas-text-muted">
-                      {{fr: 'Laissez vide pour conserver le mot de passe actuel (6 caractères minimum).', ar: 'اتركه فارغًا للاحتفاظ بكلمة المرور الحالية (6 أحرف على الأقل).'}[lang]}
-                    </p>
-                  </div>
-
-                  {/* Confirm Password */}
-                  <div className="space-y-2">
-                    <label className="label-saas">🔐 {{fr: 'Confirmer le mot de passe', ar: 'تأكيد كلمة المرور'}[lang]}</label>
-                    <input
-                      type="password"
-                      name="confirmPassword"
-                      value={securityData.confirmPassword}
-                      onChange={handleSecurityChange}
-                      placeholder="••••••••"
-                      autoComplete="new-password"
-                      className="input-saas"
-                    />
-                  </div>
-
-                  {/* Save Button */}
-                  <div className="flex gap-3 pt-6 border-t border-saas-border">
-                    <button
+                  <div className="flex flex-col sm:flex-row gap-2.5 pt-4 border-t border-saas-border">
+                    <Button
                       type="button"
-                      onClick={() => setSecurityData(prev => ({
-                        ...prev,
-                        email: user.email,
-                        currentPassword: '',
-                        newPassword: '',
-                        confirmPassword: '',
-                      }))}
+                      variant="outline"
+                      icon={RotateCcw}
+                      block
                       disabled={savingSecurity}
-                      className="flex-1 py-3 px-4 rounded-lg font-bold text-sm bg-white border-2 border-saas-border hover:bg-saas-bg-light transition-colors text-saas-text-main disabled:opacity-50"
+                      onClick={() =>
+                        setSecurityData((prev) => ({
+                          ...prev,
+                          email: user.email,
+                          currentPassword: '',
+                          newPassword: '',
+                          confirmPassword: '',
+                        }))
+                      }
                     >
-                      {{fr: 'Annuler', ar: 'إلغاء'}[lang]}
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={savingSecurity}
-                      className="flex-1 btn-saas-primary py-3 disabled:opacity-60"
-                    >
+                      {{ fr: 'Annuler', ar: 'إلغاء' }[lang]}
+                    </Button>
+                    <Button type="submit" variant="danger" icon={Lock} block loading={savingSecurity}>
                       {savingSecurity
-                        ? {fr: 'Mise à jour…', ar: 'جاري التحديث…'}[lang]
-                        : {fr: 'Mettre à jour', ar: 'تحديث'}[lang]}
-                    </button>
+                        ? { fr: 'Mise à jour…', ar: 'جاري التحديث…' }[lang]
+                        : { fr: 'Mettre à jour', ar: 'تحديث' }[lang]}
+                    </Button>
                   </div>
                 </form>
-              </div>
+              </Section>
             </motion.div>
           )}
 
-          {/* DATABASE TAB */}
+          {/* ══════════════════════════════════════════════════════════════
+              ONGLET BASE DE DONNÉES — deux blocs teintés : vert on sort,
+              bleu on rentre. La couleur dit le sens avant le libellé.
+              ══════════════════════════════════════════════════════════════ */}
           {activeTab === 'database' && (
             <motion.div
               key="database"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              className="space-y-6"
+              variants={pageVariants}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
             >
-              <div className="bg-white rounded-[2rem] shadow-lg border border-saas-border overflow-hidden">
-                <div className="p-6 border-b border-saas-border bg-linear-to-r from-green-500 via-green-600 to-green-700 text-white">
-                  <h2 className="text-2xl font-black uppercase tracking-tighter flex items-center gap-3">
-                    💾 {{fr: 'Gestion des données', ar: 'إدارة البيانات'}[lang]}
-                  </h2>
-                </div>
-
-                <div className="p-8 space-y-6">
-                  {/* Backup Section */}
-                  <div className="bg-green-50 p-6 rounded-xl border border-green-200">
-                    <div className="flex items-start justify-between mb-4">
-                      <div>
-                        <h3 className="font-black text-green-700 text-lg flex items-center gap-2">
-                          📤 {{fr: 'Sauvegarder', ar: 'قياس النسخ الاحتياطية'}[lang]}
+              <Section title={{ fr: 'Gestion des données', ar: 'إدارة البيانات' }[lang]} icon={Database}>
+                <motion.div
+                  variants={staggerContainer}
+                  initial="hidden"
+                  animate="visible"
+                  className="p-5 space-y-4"
+                >
+                  {/* ── Sauvegarder ── */}
+                  <motion.div variants={staggerItem} className="ds-panel ds-panel-success">
+                    <div className="flex items-start gap-3.5">
+                      <span className="ds-panel-icon">
+                        <Download size={18} />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <h3 className="ds-panel-title">
+                          {{ fr: 'Sauvegarder', ar: 'نسخة احتياطية' }[lang]}
                         </h3>
-                        <p className="text-sm text-green-600 mt-1">
-                          {{fr: 'Dernière sauvegarde : ', ar: 'آخر نسخة احتياطية : '}[lang]}<span className="font-bold">{lastBackup}</span>
+                        <p className="ds-panel-text mt-1.5">
+                          {
+                            {
+                              fr: 'Téléchargez une copie complète de vos données au format JSON.',
+                              ar: 'قم بتنزيل نسخة كاملة من بياناتك بصيغة JSON.',
+                            }[lang]
+                          }
                         </p>
+                        <div className="flex flex-wrap items-center gap-2.5 mt-3.5">
+                          <Button variant="success" icon={Download} onClick={handleExportDatabase}>
+                            {{ fr: "Lancer l'exportation", ar: 'ابدأ التصدير' }[lang]}
+                          </Button>
+                          <Badge tone="neutral" icon={History}>
+                            {{ fr: 'Dernière : ', ar: 'الأخيرة : ' }[lang]}
+                            {lastBackup}
+                          </Badge>
+                        </div>
                       </div>
                     </div>
-                    <p className="text-sm text-green-700 mb-4">
-                      {{fr: 'Téléchargez une copie complète de vos données au format JSON/SQL.', ar: 'قم بتنزيل نسخة كاملة من بياناتك بصيغة JSON / SQL.'}[lang]}
-                    </p>
-                    <button
-                      onClick={handleExportDatabase}
-                      className="btn-saas-primary py-3 px-6"
-                    >
-                      {{fr: 'Lancer l\'exportation', ar: 'ابدأ التصدير'}[lang]}
-                    </button>
-                  </div>
+                  </motion.div>
 
-                  {/* Restore Section */}
-                  <div className="bg-blue-50 p-6 rounded-xl border border-blue-200">
-                    <div className="flex items-start justify-between mb-4">
-                      <div>
-                        <h3 className="font-black text-blue-700 text-lg flex items-center gap-2">
-                          📥 {{fr: 'Restaurer une sauvegarde', ar: 'استعادة نسخة احتياطية'}[lang]}
+                  {/* ── Restaurer ── */}
+                  <motion.div variants={staggerItem} className="ds-panel ds-panel-info">
+                    <div className="flex items-start gap-3.5">
+                      <span className="ds-panel-icon">
+                        <Upload size={18} />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <h3 className="ds-panel-title">
+                          {{ fr: 'Restaurer une sauvegarde', ar: 'استعادة نسخة احتياطية' }[lang]}
                         </h3>
+                        <p className="ds-panel-text mt-1.5">
+                          {
+                            {
+                              fr: 'Importez un fichier de sauvegarde pour restaurer vos informations.',
+                              ar: 'استيراد ملف نسخة احتياطية لاستعادة معلوماتك.',
+                            }[lang]
+                          }
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2.5 mt-3.5">
+                          <motion.label
+                            whileHover={{ y: -1.5, scale: 1.015 }}
+                            whileTap={{ scale: 0.97, y: 0 }}
+                            transition={springSnappy}
+                            className="ds-btn ds-btn-fill ds-btn-print h-10 px-4 text-xs gap-2 rounded-xl cursor-pointer inline-flex"
+                          >
+                            <input
+                              type="file"
+                              accept=".json,.sql"
+                              onChange={handleRestoreDatabase}
+                              className="hidden"
+                            />
+                            <Upload size={15} />
+                            {{ fr: 'Choisir un fichier', ar: 'اختر ملف' }[lang]}
+                          </motion.label>
+                          <Badge tone="info" icon={FileJson}>
+                            .json · .sql
+                          </Badge>
+                        </div>
                       </div>
                     </div>
-                    <p className="text-sm text-blue-700 mb-4">
-                      {{fr: 'Importez un fichier de sauvegarde pour restaurer vos informations.', ar: 'استيراد ملف نسخة احتياطية لاستعادة معلوماتك.'}[lang]}
-                    </p>
-                    <div className="flex gap-3">
-                      <label className="flex-1">
-                        <input
-                          type="file"
-                          accept=".json,.sql"
-                          onChange={handleRestoreDatabase}
-                          className="hidden"
-                        />
-                        <span className="btn-saas-primary py-3 px-6 inline-block cursor-pointer w-full text-center">
-                          {{fr: 'Choisir un fichier', ar: 'اختر ملف'}[lang]}
-                        </span>
-                      </label>
-                    </div>
-                  </div>
-                </div>
-              </div>
+                  </motion.div>
+
+                  {/* La restauration écrase : le dire AVANT le clic, pas après. */}
+                  <motion.div variants={staggerItem}>
+                    <Notice tone="warning" icon={AlertCircle}>
+                      {
+                        {
+                          fr: "La restauration remplace les données existantes et recharge l'application. Exportez une sauvegarde avant d'importer.",
+                          ar: 'الاستعادة تستبدل البيانات الحالية وتعيد تحميل التطبيق. قم بالتصدير قبل الاستيراد.',
+                        }[lang]
+                      }
+                    </Notice>
+                  </motion.div>
+                </motion.div>
+              </Section>
             </motion.div>
           )}
-          </AnimatePresence>
-        )}
-      </div>
+        </AnimatePresence>
+      )}
     </div>
   );
 };

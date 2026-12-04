@@ -21,6 +21,7 @@ import ReportsPage from './components/ReportsPage';
 import { CarGainsPage } from './components/CarGainsPage';
 import { ReservationsPage } from './components/ReservationsPage';
 import { Language, User, UserRole, Car, Agency } from './types';
+import { PageHeader, EmptyState, pageVariants } from './components/ui';
 import { supabase, supabaseConfigured } from './supabase';
 import { SIDEBAR_ITEMS } from './constants';
 import { AGENCY_BRANDING_EVENT, DatabaseService } from './services/DatabaseService';
@@ -113,46 +114,39 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       case 'config':
         return user ? <ConfigPage lang={lang} user={user} /> : null;
       default:
+        // `activeItem.icon` est désormais un COMPOSANT d'icône (lucide) et non
+        // plus une chaîne d'émoji : il se passe aux briques du système, qui le
+        // rendent à la bonne taille et à la couleur du thème.
         return (
-          <div className="space-y-8">
-            <div className="flex flex-col gap-2">
-              <h2 className="text-3xl font-black text-saas-text-main uppercase tracking-tighter">
-                {activeItem.icon} {activeItem.label[lang]}
-              </h2>
-              <p className="text-saas-text-muted font-bold uppercase text-[10px] tracking-widest">
-                {lang === 'fr'
-                  ? `Interface pour ${activeItem.label.fr}`
-                  : `واجهة لـ ${activeItem.label.ar}`}
-              </p>
-            </div>
-
-            <div className="glass-card p-12 min-h-[500px] flex items-center justify-center border-dashed border-saas-border bg-white group">
-              <div className="text-center space-y-6">
-                <div className="text-8xl opacity-10 grayscale group-hover:grayscale-0 group-hover:opacity-100 transition-all duration-700 transform group-hover:scale-110">
-                  {activeItem.icon}
-                </div>
-                <div className="space-y-3">
-                  <p className="text-saas-text-main font-black text-2xl uppercase tracking-tighter">
-                    {lang === 'fr' ? 'Contenu en développement' : 'المحتوى قيد التطوير'}
-                  </p>
-                  <p className="text-saas-text-muted text-sm font-medium max-w-md mx-auto">
-                    {lang === 'fr'
-                      ? 'Cette section est en cours de modernisation pour correspondre à votre nouveau standard SaaS.'
-                      : 'هذا القسم قيد التحديث ليتناسب مع معايير SaaS الجديدة الخاصة بك.'}
-                  </p>
-                </div>
-                <button className="btn-saas-primary px-8 py-3">
-                  {lang === 'fr' ? 'En savoir plus' : 'معرفة المزيد'}
-                </button>
-              </div>
-            </div>
+          <div className="space-y-6">
+            <PageHeader
+              icon={activeItem.icon}
+              title={activeItem.label[lang]}
+              subtitle={lang === 'fr' ? 'Section en préparation' : 'قسم قيد الإعداد'}
+            />
+            <EmptyState
+              icon={activeItem.icon}
+              title={lang === 'fr' ? 'Contenu en développement' : 'المحتوى قيد التطوير'}
+              message={
+                lang === 'fr'
+                  ? "Cette section est en cours de modernisation pour rejoindre le reste de l'interface."
+                  : 'هذا القسم قيد التحديث ليتناسب مع بقية الواجهة.'
+              }
+            />
           </div>
         );
     }
   };
 
   return (
-    <div className={`flex min-h-screen bg-saas-bg text-saas-text-main ${lang === 'ar' ? 'font-arabic' : ''}`}>
+    /* La barre latérale est en `position: fixed` (cf. Sidebar.tsx) : elle est
+       donc SORTIE du flux. Le contenu ne peut plus être son voisin dans un
+       `flex`, il reçoit à la place un décalage intérieur de sa largeur, posé
+       en `padding-inline-start` pour valoir à droite en arabe. Le défilement
+       reste celui de la page : la barre ne bouge pas, et les en-têtes
+       `sticky` des pages continuent de fonctionner — ce qu'un conteneur
+       `overflow-y-auto` intermédiaire aurait cassé. */
+    <div className={`min-h-screen bg-saas-bg text-saas-text-main ${lang === 'ar' ? 'font-arabic' : ''}`}>
       {!supabaseConfigured && (
         <div className="fixed inset-0 bg-yellow-100 text-yellow-900 flex items-center justify-center z-50 p-4 text-center">
           <strong>Warning:</strong> Supabase variables are missing. Set
@@ -171,7 +165,11 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         webOrdersCount={webOrdersCount}
       />
 
-      <div className="flex-1 flex flex-col min-w-0">
+      <div
+        className={`flex min-h-screen flex-col min-w-0 transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          isSidebarVisible ? 'lg:ps-70' : 'ps-0'
+        }`}
+      >
         <Navbar
           user={user}
           lang={lang}
@@ -179,14 +177,18 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           toggleSidebar={() => setIsSidebarVisible(!isSidebarVisible)}
         />
 
-        <main className="admin-main flex-1 min-w-0 p-3 sm:p-5 lg:p-8 overflow-y-auto overflow-x-hidden">
+        <main className="admin-main flex-1 min-w-0 p-3 sm:p-5 lg:p-8">
+          {/* `mode="wait"` : l'ancienne page finit de sortir avant que la
+              nouvelle entre, sinon les deux se superposent et la hauteur
+              saute. Les variantes sont partagées (ui/motion.ts) pour que
+              toutes les pages changent de la même façon. */}
           <AnimatePresence mode="wait">
             <motion.div
               key={activeTab}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.5 }}
+              variants={pageVariants}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
             >
               {renderContent()}
             </motion.div>

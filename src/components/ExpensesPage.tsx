@@ -5,7 +5,10 @@ import { StoreExpenseModal } from './StoreExpenseModal';
 import { VehicleExpenseCard } from './VehicleExpenseCard';
 import { VehicleExpenseModal } from './VehicleExpenseModal';
 import { ConfirmModal } from './ConfirmModal';
-import { Plus, Loader2, AlertCircle } from 'lucide-react';
+import { Plus, Loader2, AlertCircle, TrendingDown, Store, CarFront } from 'lucide-react';
+import {
+  PageHeader, Toolbar, SegmentedTabs, SearchField, Button, Notice, EmptyState, LoadingState,
+} from './ui';
 import { motion, AnimatePresence } from 'motion/react';
 import { getStoreExpenses, addStoreExpense, updateStoreExpense, deleteStoreExpense, getVehicleExpenses, addVehicleExpense, updateVehicleExpense, deleteVehicleExpense } from '../services/expenseService';
 import { DatabaseService } from '../services/DatabaseService';
@@ -315,126 +318,86 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({ lang, cars }) => {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-saas-bg via-saas-bg-light to-saas-bg p-4 sm:p-6">
-      <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <motion.div
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-8"
-        >
-          <h1 className="text-4xl font-black uppercase tracking-tighter text-saas-text-main mb-2 flex items-center gap-3">
-            💰 {{fr: 'Dépenses', ar: 'النفقات'}[lang]}
-          </h1>
-          <p className="text-saas-text-muted text-sm font-bold uppercase tracking-widest">
-            {{fr: 'Gestion des dépenses de magasin et véhicules', ar: 'إدارة نفقات المتجر والمركبات'}[lang]}
-          </p>
-        </motion.div>
-
-        {/* Error Display */}
-        {error && (
-          <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="mb-6 bg-red-50 border border-red-200 rounded-2xl p-4 flex items-center justify-between"
-          >
-            <div className="flex items-center gap-3">
-              <div className="text-red-500">⚠️</div>
-              <p className="text-red-700 font-medium">{error}</p>
-            </div>
-            {error.includes('Session expirée') && (
-              <button
-                onClick={() => window.location.reload()}
-                className="btn-saas-primary text-sm px-4 py-2"
-              >
-                {lang === 'fr' ? 'Se reconnecter' : 'إعادة الاتصال'}
-              </button>
-            )}
-          </motion.div>
-        )}
-
-        {/* Type Selection */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className="mb-8 flex flex-col sm:flex-row gap-4"
-        >
-          <button
-            onClick={() => {
-              setExpenseType('store');
-              setEditingExpense(null);
-              setIsModalOpen(false);
-            }}
-            className={`flex-1 py-4 px-6 rounded-xl font-bold text-lg transition-all flex items-center justify-center gap-3 ${
-              expenseType === 'store'
-                ? 'bg-linear-to-r from-saas-primary-start via-saas-primary-via to-saas-primary-end text-white shadow-lg'
-                : 'bg-white border-2 border-saas-border text-saas-text-main hover:border-saas-primary-via'
-            }`}
-          >
-            🏪 {{fr: 'Dépenses du Magasin', ar: 'نفقات المتجر'}[lang]}
-          </button>
-          <button
-            onClick={() => {
-              setExpenseType('vehicle');
-              setEditingExpense(null);
-              setIsModalOpen(false);
-            }}
-            className={`flex-1 py-4 px-6 rounded-xl font-bold text-lg transition-all flex items-center justify-center gap-3 ${
-              expenseType === 'vehicle'
-                ? 'bg-linear-to-r from-saas-primary-start via-saas-primary-via to-saas-primary-end text-white shadow-lg'
-                : 'bg-white border-2 border-saas-border text-saas-text-main hover:border-saas-primary-via'
-            }`}
-          >
-            🚗 {{fr: 'Entretien & Frais Véhicules', ar: 'الصيانة ورسوم المركبات'}[lang]}
-          </button>
-        </motion.div>
-
-        {/* Add Button */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.15 }}
-          className="mb-8"
-        >
-          <button
+    /* Comme les autres pages, elle vit dans le <main> de l'application : pas
+       de second fond ni de largeur maximale propre. */
+    <div className="space-y-5">
+      <PageHeader
+        icon={TrendingDown}
+        title={{ fr: 'Dépenses', ar: 'النفقات' }[lang]}
+        subtitle={
+          { fr: 'Magasin et entretien des véhicules', ar: 'المتجر وصيانة المركبات' }[lang]
+        }
+        actions={
+          <Button
+            variant="primary"
+            icon={Plus}
             onClick={() => {
               setEditingExpense(null);
               setIsModalOpen(true);
             }}
-            className="btn-saas-primary px-6 py-3 flex items-center justify-center gap-2"
           >
-            <Plus size={20} />
-            {{fr: 'Ajouter une dépense', ar: 'إضافة نفقة'}[lang]}
-          </button>
-        </motion.div>
+            {{ fr: 'Ajouter une dépense', ar: 'إضافة نفقة' }[lang]}
+          </Button>
+        }
+      />
 
-        {/* Search for Vehicle Expenses */}
+      {error && (
+        <Notice tone="error" icon={AlertCircle}>
+          <span className="flex items-center justify-between gap-4 w-full">
+            <span className="min-w-0">{error}</span>
+            {error.includes('Session expirée') && (
+              <Button size="xs" variant="danger" onClick={() => window.location.reload()}>
+                {lang === 'fr' ? 'Se reconnecter' : 'إعادة الاتصال'}
+              </Button>
+            )}
+          </span>
+        </Notice>
+      )}
+
+      {/* ── Magasin / Véhicules ──
+          Un choix franc entre deux natures de dépense : il commande tout le
+          contenu sous lui, donc il est en tête, pleine largeur. */}
+      <Toolbar>
+        <SegmentedTabs
+          value={expenseType}
+          onChange={(value) => {
+            setExpenseType(value);
+            setEditingExpense(null);
+            setIsModalOpen(false);
+          }}
+          options={[
+            {
+              value: 'store' as const,
+              label: { fr: 'Magasin', ar: 'المتجر' }[lang],
+              icon: Store,
+            },
+            {
+              value: 'vehicle' as const,
+              label: { fr: 'Véhicules', ar: 'المركبات' }[lang],
+              icon: CarFront,
+            },
+          ]}
+        />
+
+        {/* La recherche ne concerne que les frais de véhicule : elle n'apparaît
+            donc que dans cet onglet, au lieu de rester grisée. */}
         {expenseType === 'vehicle' && (
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 }}
-            className="mb-8"
-          >
-            <div className="relative">
-              <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-saas-text-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
-              <input
-                type="text"
-                placeholder={lang === 'fr' ? 'Rechercher par marque, modèle ou plaque...' : 'ابحث بالعلامة أو النموذج أو اللوحة...'}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-3 bg-white rounded-xl border border-saas-border focus:outline-none focus:border-saas-primary-via focus:ring-2 focus:ring-saas-primary-via/20 transition-all"
-              />
-            </div>
-          </motion.div>
+          <SearchField
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder={
+              lang === 'fr'
+                ? 'Marque, modèle ou plaque…'
+                : 'العلامة أو النموذج أو اللوحة…'
+            }
+            className="flex-1 min-w-[12rem] max-w-sm"
+          />
         )}
+      </Toolbar>
 
         {/* Store Expenses */}
         {expenseType === 'store' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
             <AnimatePresence>
               {storeExpenses.map((expense, index) => (
                 <StoreExpenseCard
@@ -507,7 +470,7 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({ lang, cars }) => {
               })}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
             <AnimatePresence>
               {filteredVehicleExpenses.length > 0 ? (
                 filteredVehicleExpenses.map((expense, index) => {
@@ -545,19 +508,32 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({ lang, cars }) => {
           </>
         )}
 
-        {/* Empty State */}
-        {((expenseType === 'store' && storeExpenses.length === 0) || (expenseType === 'vehicle' && vehicleExpenses.length === 0)) && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="text-center py-12"
-          >
-            <p className="text-saas-text-muted text-lg">
-              {{fr: 'Aucune dépense trouvée', ar: 'لم يتم العثور على نفقات'}[lang]}
-            </p>
-          </motion.div>
-        )}
-      </div>
+      {/* État vide — commun aux deux onglets, avec le bon libellé et la
+          bonne icône selon la nature de dépense affichée. */}
+      {((expenseType === 'store' && storeExpenses.length === 0) ||
+        (expenseType === 'vehicle' && vehicleExpenses.length === 0)) && (
+        <EmptyState
+          icon={expenseType === 'store' ? Store : CarFront}
+          title={{ fr: 'Aucune dépense', ar: 'لا توجد نفقات' }[lang]}
+          message={
+            expenseType === 'store'
+              ? { fr: "Aucune dépense de magasin n'a encore été enregistrée.", ar: 'لم يتم تسجيل أي نفقة للمتجر بعد.' }[lang]
+              : { fr: "Aucun frais de véhicule n'a encore été enregistré.", ar: 'لم يتم تسجيل أي رسوم للمركبات بعد.' }[lang]
+          }
+          action={
+            <Button
+              variant="primary"
+              icon={Plus}
+              onClick={() => {
+                setEditingExpense(null);
+                setIsModalOpen(true);
+              }}
+            >
+              {{ fr: 'Ajouter une dépense', ar: 'إضافة نفقة' }[lang]}
+            </Button>
+          }
+        />
+      )}
 
       {/* Modals */}
       {expenseType === 'store' && (

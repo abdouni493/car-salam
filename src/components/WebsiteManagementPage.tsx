@@ -1,7 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { Language, Car, SpecialOffer, ContactInfo, WebsiteSettings, PromoCode } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Eye, EyeOff, Tag, Calendar, Ticket, RefreshCw, Trash2, Copy, Loader2, ImageIcon, UploadCloud, CheckCircle2, AlertTriangle, Layout } from 'lucide-react';
+import {
+  X, Eye, EyeOff, Tag, Calendar, Ticket, RefreshCw, Trash2, Copy, Loader2,
+  ImageIcon, UploadCloud, CheckCircle2, AlertTriangle, Layout,
+  Globe, Gift, Star, Phone, Settings,
+} from 'lucide-react';
+import {
+  PageHeader, Toolbar, SegmentedTabs, Button, Notice, LoadingState,
+} from './ui';
 import { DatabaseService } from '../services/DatabaseService';
 import { uploadWebsiteImage } from '../services/uploadWebsiteImage';
 import { CarCard } from './CarCard';
@@ -614,107 +621,62 @@ export const WebsiteManagementPage: React.FC<WebsiteManagementPageProps> = ({ la
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-saas-bg via-saas-bg-light to-saas-bg p-4 sm:p-6">
-      <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <motion.div
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-8"
-        >
-          <h1 className="text-4xl font-black uppercase tracking-tighter text-saas-text-main mb-2 flex items-center gap-3">
-            🌐 {{fr: 'Gestion du Site Web', ar: 'إدارة الموقع الإلكتروني'}[lang]}
-          </h1>
-          <p className="text-saas-text-muted text-sm font-bold uppercase tracking-widest">
-            {{fr: 'Gérez les offres, les contacts et les paramètres de votre site', ar: 'إدارة العروض والجهات الاتصال وإعدادات موقعك'}[lang]}
-          </p>
-        </motion.div>
+    <div className="space-y-5">
+      <PageHeader
+        icon={Globe}
+        title={{ fr: 'Gestion du site web', ar: 'إدارة الموقع الإلكتروني' }[lang]}
+        subtitle={
+          { fr: 'Offres · codes promo · contacts · paramètres', ar: 'العروض · رموز الخصم · جهات الاتصال · الإعدادات' }[lang]
+        }
+      />
 
-        {/* Error Display */}
-        {error && (
-          <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="mb-6 bg-red-50 border border-red-200 rounded-2xl p-4 flex items-center justify-between"
-          >
-            <div className="flex items-center gap-3">
-              <div className="text-red-500">⚠️</div>
-              <p className="text-red-700 font-medium">{error}</p>
-            </div>
+      {error && (
+        <Notice tone="error" icon={AlertTriangle}>
+          <span className="flex items-center justify-between gap-4 w-full">
+            <span className="min-w-0">{error}</span>
             {error.includes('Session expirée') && (
-              <button
-                onClick={() => window.location.reload()}
-                className="btn-saas-primary text-sm px-4 py-2"
-              >
+              <Button size="xs" variant="danger" onClick={() => window.location.reload()}>
                 {lang === 'fr' ? 'Se reconnecter' : 'إعادة الاتصال'}
-              </button>
+              </Button>
             )}
-          </motion.div>
+          </span>
+        </Notice>
+      )}
+
+      <AnimatePresence>
+        {notification && (
+          <Notice
+            key={notification.message}
+            tone={notification.type === 'success' ? 'success' : 'error'}
+            icon={notification.type === 'success' ? CheckCircle2 : AlertTriangle}
+          >
+            {notification.message}
+          </Notice>
         )}
+      </AnimatePresence>
 
-        {/* Notification Display */}
-        <AnimatePresence>
-          {notification && (
-            <motion.div
-              initial={{ opacity: 0, y: -10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              className={`mb-6 border rounded-2xl p-4 flex items-center justify-between ${
-                notification.type === 'success'
-                  ? 'bg-green-50 border-green-200'
-                  : 'bg-red-50 border-red-200'
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <div className={notification.type === 'success' ? 'text-green-500' : 'text-red-500'}>
-                  {notification.type === 'success' ? '✅' : '❌'}
-                </div>
-                <p className={`font-medium ${notification.type === 'success' ? 'text-green-700' : 'text-red-700'}`}>
-                  {notification.message}
-                </p>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {loading ? (
-          <div className="flex items-center justify-center py-20">
-            <div className="text-center">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-saas-primary-via mx-auto mb-4"></div>
-              <p className="text-saas-text-muted font-bold">
-                {{fr: 'Chargement des données...', ar: 'جاري تحميل البيانات...'}[lang]}
-              </p>
-            </div>
-          </div>
-        ) : (
+      {loading ? (
+        <LoadingState
+          message={{ fr: 'Chargement des données…', ar: 'جاري تحميل البيانات…' }[lang]}
+        />
+      ) : (
           <>
-            {/* Tab Navigation */}
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.1 }}
-              className="mb-8 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3"
-            >
-              {([
-                { id: 'offers',   label: { fr: '🎁 Offres', ar: '🎁 العروض' } },
-                { id: 'special',  label: { fr: '⭐ Spéciales', ar: '⭐ خاصة' } },
-                { id: 'promo',    label: { fr: '🎟️ Codes Promo', ar: '🎟️ رموز الخصم' } },
-                { id: 'contacts', label: { fr: '📞 Contacts', ar: '📞 جهات الاتصال' } },
-                { id: 'settings', label: { fr: '⚙️ Paramètres', ar: '⚙️ الإعدادات' } },
-              ] as const).map(tab => (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`py-3 px-4 rounded-xl font-bold transition-all flex items-center justify-center gap-2 text-sm sm:text-base ${
-                    activeTab === tab.id
-                      ? 'bg-linear-to-r from-saas-primary-start via-saas-primary-via to-saas-primary-end text-white shadow-lg'
-                      : 'bg-white border-2 border-saas-border text-saas-text-main hover:border-saas-primary-via'
-                  }`}
-                >
-                  {tab.label[lang]}
-                </button>
-              ))}
-            </motion.div>
+            {/* ── Onglets ──
+                Un seul contrôle segmenté plutôt qu'une grille de cinq pavés :
+                le curseur actif glisse, on voit où l'on est sans compter. */}
+            <Toolbar className="mb-4">
+              <SegmentedTabs
+                value={activeTab}
+                onChange={setActiveTab}
+                options={[
+                  { value: 'offers'   as const, label: { fr: 'Offres',      ar: 'العروض' }[lang],        icon: Gift },
+                  { value: 'special'  as const, label: { fr: 'Spéciales',   ar: 'خاصة' }[lang],          icon: Star },
+                  { value: 'promo'    as const, label: { fr: 'Codes promo', ar: 'رموز الخصم' }[lang],    icon: Ticket },
+                  { value: 'contacts' as const, label: { fr: 'Contacts',    ar: 'جهات الاتصال' }[lang],  icon: Phone },
+                  { value: 'settings' as const, label: { fr: 'Paramètres',  ar: 'الإعدادات' }[lang],     icon: Settings },
+                ]}
+              />
+            </Toolbar>
 
             <AnimatePresence mode="wait">
           {/* OFFERS TAB — les voitures existantes s'affichent automatiquement */}
@@ -1769,8 +1731,7 @@ export const WebsiteManagementPage: React.FC<WebsiteManagementPageProps> = ({ la
           )}
         </AnimatePresence>
         </>
-        )}
-      </div>
+      )}
     </div>
   );
 };

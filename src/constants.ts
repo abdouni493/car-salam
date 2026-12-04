@@ -1,4 +1,20 @@
-import { SidebarItem, Agency, Car } from './types';
+import {
+  LayoutDashboard,
+  CalendarRange,
+  FileSignature,
+  Car as CarIcon,
+  Wrench,
+  Users,
+  Building2,
+  UserCog,
+  TrendingDown,
+  Globe,
+  ShoppingCart,
+  PiggyBank,
+  FileBarChart,
+  Settings,
+} from 'lucide-react';
+import { SidebarItem, SidebarGroupId, Agency, Car, Language } from './types';
 
 /**
  * Scène Spline 3D du hero de la page d'accueil publique.
@@ -10,21 +26,50 @@ import { SidebarItem, Agency, Car } from './types';
  */
 export const HERO_SPLINE_SCENE_URL = '';
 
+/**
+ * Intitulés des sections de la barre latérale. Quatorze entrées à la file
+ * forment un mur illisible ; regroupées par métier, on retrouve un écran
+ * d'un coup d'œil.
+ */
+export const SIDEBAR_GROUPS: { id: SidebarGroupId; label: Record<Language, string> }[] = [
+  { id: 'pilotage',     label: { fr: 'Pilotage',      ar: 'القيادة' } },
+  { id: 'exploitation', label: { fr: 'Exploitation',  ar: 'التشغيل' } },
+  { id: 'repertoire',   label: { fr: 'Répertoire',    ar: 'الدليل' } },
+  { id: 'finance',      label: { fr: 'Finance',       ar: 'المالية' } },
+  { id: 'web',          label: { fr: 'Site web',      ar: 'الموقع' } },
+  { id: 'systeme',      label: { fr: 'Système',       ar: 'النظام' } },
+];
+
+/**
+ * Les écrans du back-office. `icon` est un composant lucide : il se teinte
+ * avec le thème et reste net à toute taille, ce qu'un émoji ne sait pas faire.
+ */
 export const SIDEBAR_ITEMS: SidebarItem[] = [
-  { id: 'dashboard', label: { fr: 'Tableau de bord', ar: 'لوحة القيادة' }, icon: '📊' },
-  { id: 'planner', label: { fr: 'Planificateur', ar: 'المخطط' }, icon: '📅' },
-  { id: 'reservations', label: { fr: 'Contrats', ar: 'العقود' }, icon: '🧾' },
-  { id: 'vehicles', label: { fr: 'Véhicules', ar: 'المركبات' }, icon: '🚗' },
-  { id: 'maintenance', label: { fr: 'Maintenance', ar: 'الصيانة' }, icon: '🔧' },
-  { id: 'clients', label: { fr: 'Clients', ar: 'العملاء' }, icon: '👥' },
-  { id: 'agencies', label: { fr: 'Agences', ar: 'الوكالات' }, icon: '🏢' },
-  { id: 'team', label: { fr: 'Équipe', ar: 'الفريق' }, icon: '🤝' },
-  { id: 'expenses', label: { fr: 'Dépenses', ar: 'المصاريف' }, icon: '📉' },
-  { id: 'web-mgmt', label: { fr: 'Website management', ar: 'إدارة الموقع' }, icon: '🌐' },
-  { id: 'web-orders', label: { fr: 'Website commandes', ar: 'طلبات الموقع' }, icon: '🛒' },
-  { id: 'car-gains', label: { fr: 'Bénéfices par Véhicule', ar: 'أرباح المركبات' }, icon: '💰' },
-  { id: 'reports', label: { fr: 'Rapports', ar: 'التقارير' }, icon: '📄' },
-  { id: 'config', label: { fr: 'Configuration', ar: 'الإعدادات' }, icon: '🛠️' },
+  // ── Pilotage : ce qu'on regarde en arrivant le matin
+  { id: 'dashboard',    group: 'pilotage',     icon: LayoutDashboard, label: { fr: 'Tableau de bord', ar: 'لوحة القيادة' } },
+  { id: 'planner',      group: 'pilotage',     icon: CalendarRange,   label: { fr: 'Planificateur',   ar: 'المخطط' } },
+
+  // ── Exploitation : la flotte et les contrats
+  { id: 'reservations', group: 'exploitation', icon: FileSignature,   label: { fr: 'Contrats',        ar: 'العقود' } },
+  { id: 'vehicles',     group: 'exploitation', icon: CarIcon,         label: { fr: 'Véhicules',       ar: 'المركبات' } },
+  { id: 'maintenance',  group: 'exploitation', icon: Wrench,          label: { fr: 'Maintenance',     ar: 'الصيانة' } },
+
+  // ── Répertoire : les personnes et les lieux
+  { id: 'clients',      group: 'repertoire',   icon: Users,           label: { fr: 'Clients',         ar: 'العملاء' } },
+  { id: 'agencies',     group: 'repertoire',   icon: Building2,       label: { fr: 'Agences',         ar: 'الوكالات' } },
+  { id: 'team',         group: 'repertoire',   icon: UserCog,         label: { fr: 'Équipe',          ar: 'الفريق' } },
+
+  // ── Finance : ce qui entre et ce qui sort
+  { id: 'expenses',     group: 'finance',      icon: TrendingDown,    label: { fr: 'Dépenses',        ar: 'المصاريف' } },
+  { id: 'car-gains',    group: 'finance',      icon: PiggyBank,       label: { fr: 'Bénéfices par véhicule', ar: 'أرباح المركبات' } },
+  { id: 'reports',      group: 'finance',      icon: FileBarChart,    label: { fr: 'Rapports',        ar: 'التقارير' } },
+
+  // ── Site web : la vitrine publique et ses commandes
+  { id: 'web-mgmt',     group: 'web',          icon: Globe,           label: { fr: 'Gestion du site', ar: 'إدارة الموقع' } },
+  { id: 'web-orders',   group: 'web',          icon: ShoppingCart,    label: { fr: 'Commandes site',  ar: 'طلبات الموقع' } },
+
+  // ── Système
+  { id: 'config',       group: 'systeme',      icon: Settings,        label: { fr: 'Settings',        ar: 'الإعدادات' } },
 ];
 
 // Agencies data

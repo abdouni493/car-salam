@@ -1,9 +1,62 @@
-import React, { useState, useEffect } from 'react';
+/**
+ * ══════════════════════════════════════════════════════════════════════════
+ * ENVOI D'UN DOCUMENT PAR EMAIL
+ * ──────────────────────────────────────────────────────────────────────────
+ * L'écran est une SÉQUENCE, pas un formulaire figé. Trois états se
+ * succèdent dans la même fenêtre (`phase`) :
+ *
+ *   form    → on choisit le destinataire, la langue, le document ;
+ *   sending → le formulaire s'efface, une enveloppe s'envole ;
+ *   sent    → l'enveloppe devient une coche, la fenêtre se referme seule.
+ *
+ * POURQUOI UNE ANIMATION ET PAS UN SABLIER. Générer le PDF puis appeler
+ * Brevo prend deux à quatre secondes. Un bouton « Envoi… » laisse croire
+ * que rien ne se passe ; une enveloppe qui traverse l'écran raconte le
+ * trajet du document et rend l'attente lisible. L'animation n'est pas un
+ * décor : elle dit ce que la machine est en train de faire.
+ *
+ * L'ensemble du mouvement se coupe si l'utilisateur a demandé moins
+ * d'animations (`prefersReducedMotion`) — on retombe alors sur un simple
+ * indicateur de progression.
+ * ══════════════════════════════════════════════════════════════════════════
+ */
+import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Send, Mail, Loader } from 'lucide-react';
+import {
+  Send,
+  Mail,
+  MailCheck,
+  Check,
+  AlertCircle,
+  FileText,
+  FileSpreadsheet,
+  Receipt,
+  Handshake,
+  ScrollText,
+  SearchCheck,
+  CalendarCheck,
+  UserRound,
+  AtSign,
+  Languages,
+  Save,
+} from 'lucide-react';
 import { Language, ReservationDetails } from '../types';
 import { EmailService } from '../services/emailService';
 import { DatabaseService } from '../services/DatabaseService';
+import {
+  Modal,
+  Button,
+  Field,
+  Input,
+  Checkbox,
+  Notice,
+  Badge,
+  SegmentedTabs,
+  springSoft,
+  springSnappy,
+  easeEnter,
+  prefersReducedMotion,
+} from './ui';
 
 interface SendContractModalProps {
   lang: Language;
@@ -11,16 +64,45 @@ interface SendContractModalProps {
   onClose: () => void;
 }
 
+type DocumentKind =
+  | 'contract'
+  | 'devis'
+  | 'recu'
+  | 'engagement'
+  | 'facture'
+  | 'inspection'
+  | 'reservation';
+
+type Phase = 'form' | 'sending' | 'sent';
+
+/** Les documents envoyables, chacun avec son icône et sa teinte. */
+const DOCUMENTS: {
+  id: DocumentKind;
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+  fr: string;
+  ar: string;
+}[] = [
+  { id: 'contract',    icon: FileText,             fr: 'Contrat',     ar: 'عقد' },
+  { id: 'devis',       icon: FileSpreadsheet,      fr: 'Devis',       ar: 'عرض أسعار' },
+  { id: 'recu',        icon: Receipt,              fr: 'Reçu',        ar: 'إيصال' },
+  { id: 'engagement',  icon: Handshake,            fr: 'Engagement',  ar: 'التزام' },
+  { id: 'facture',     icon: ScrollText,           fr: 'Facture',     ar: 'الفاتورة' },
+  { id: 'inspection',  icon: SearchCheck,          fr: 'Inspection',  ar: 'فحص' },
+  { id: 'reservation', icon: CalendarCheck,        fr: 'Réservation', ar: 'الحجز' },
+];
+
 export const SendContractModal: React.FC<SendContractModalProps> = ({
   lang,
   reservation,
   onClose,
 }) => {
+  const T = (fr: string, ar: string) => (lang === 'fr' ? fr : ar);
+
   const [clientEmail, setClientEmail] = useState(reservation.client.email || '');
   const [senderEmail, setSenderEmail] = useState('');
   const [templateLang, setTemplateLang] = useState<'fr' | 'ar'>('ar');
-  const [documentType, setDocumentType] = useState<'contract' | 'devis' | 'recu' | 'engagement' | 'facture' | 'inspection' | 'reservation'>('contract');
-  const [loading, setLoading] = useState(false);
+  const [documentType, setDocumentType] = useState<DocumentKind>('contract');
+  const [phase, setPhase] = useState<Phase>('form');
   const [loadingSender, setLoadingSender] = useState(true);
   const [notification, setNotification] = useState<{
     type: 'success' | 'error' | 'info';
@@ -28,7 +110,11 @@ export const SendContractModal: React.FC<SendContractModalProps> = ({
   } | null>(null);
   const [saveEmailToClient, setSaveEmailToClient] = useState(false);
 
-  // Load sender email from website contacts on mount
+  const reduced = useMemo(prefersReducedMotion, []);
+  const loading = phase === 'sending';
+
+  // Adresse d'expédition : celle des contacts du site. Sans elle, Brevo
+  // refuserait l'envoi, donc on prévient tout de suite plutôt qu'à l'échec.
   useEffect(() => {
     const loadSenderEmail = async () => {
       try {
@@ -39,44 +125,51 @@ export const SendContractModal: React.FC<SendContractModalProps> = ({
         } else {
           setNotification({
             type: 'error',
-            message: lang === 'fr' 
-              ? 'Email de contact non configuré. Veuillez le configurer dans les paramètres.'
-              : 'لم يتم تكوين بريد الاتصال. يرجى تكوينه في الإعدادات.',
+            message: T(
+              'Email de contact non configuré. Renseignez-le dans Settings.',
+              'لم يتم تكوين بريد الاتصال. يرجى تكوينه في الإعدادات.'
+            ),
           });
         }
       } catch (error) {
         console.error('Error loading sender email:', error);
         setNotification({
           type: 'error',
-          message: lang === 'fr' 
-            ? 'Erreur lors du chargement de l\'email de contact'
-            : 'خطأ في تحميل بريد الاتصال',
+          message: T(
+            "Erreur lors du chargement de l'email de contact",
+            'خطأ في تحميل بريد الاتصال'
+          ),
         });
       } finally {
         setLoadingSender(false);
       }
     };
-
     loadSenderEmail();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lang]);
 
-  // Clear notification after 4 seconds
+  // Les messages d'erreur disparaissent seuls : l'utilisateur corrige et
+  // réessaie, il n'a pas à fermer un bandeau.
   useEffect(() => {
-    if (notification) {
-      const timer = setTimeout(() => setNotification(null), 4000);
-      return () => clearTimeout(timer);
-    }
+    if (!notification || notification.type === 'success') return;
+    const timer = setTimeout(() => setNotification(null), 6000);
+    return () => clearTimeout(timer);
   }, [notification]);
 
+  const activeDoc = DOCUMENTS.find((d) => d.id === documentType) ?? DOCUMENTS[0];
+  const docName = activeDoc[lang];
+
   const handleSendEmail = async () => {
-    // Validate and sanitize email
     const trimmedEmail = clientEmail.trim();
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    
+
     if (!trimmedEmail || !emailRegex.test(trimmedEmail)) {
       setNotification({
         type: 'error',
-        message: lang === 'fr' ? 'Veuillez entrer une adresse email valide' : 'يرجى إدخال عنوان بريد إلكتروني صحيح',
+        message: T(
+          'Veuillez entrer une adresse email valide',
+          'يرجى إدخال عنوان بريد إلكتروني صحيح'
+        ),
       });
       return;
     }
@@ -84,34 +177,21 @@ export const SendContractModal: React.FC<SendContractModalProps> = ({
     if (!senderEmail) {
       setNotification({
         type: 'error',
-        message: lang === 'fr' 
-          ? 'Email de contact non configuré'
-          : 'بريد الاتصال غير مكون',
+        message: T('Email de contact non configuré', 'بريد الاتصال غير مكون'),
       });
       return;
     }
 
     try {
-      setLoading(true);
-      const documentNames = {
-        contract: lang === 'fr' ? 'Contrat' : 'العقد',
-        devis: lang === 'fr' ? 'Devis' : 'عرض أسعار',
-        recu: lang === 'fr' ? 'Reçu' : 'إيصال',
-        engagement: lang === 'fr' ? 'Engagement' : 'التزام',
-        facture: lang === 'fr' ? 'Facture' : 'الفاتورة',
-        inspection: lang === 'fr' ? 'Inspection' : 'فحص المركبة',
-        reservation: lang === 'fr' ? 'Réservation' : 'الحجز'
-      };
+      setPhase('sending');
+      setNotification(null);
 
-      setNotification({
-        type: 'info',
-        message: lang === 'fr' ? `Envoi du ${documentNames[documentType]}...` : `جاري إرسال ${documentNames[documentType]}...`,
-      });
+      const htmlContent = await EmailService.generateDocumentHTML(
+        reservation,
+        templateLang,
+        documentType
+      );
 
-      // Generate document HTML based on selected document type
-      const htmlContent = await EmailService.generateDocumentHTML(reservation, templateLang, documentType);
-
-      // Send email via Edge Function with trimmed email
       const result = await EmailService.sendContractEmail({
         clientEmail: trimmedEmail,
         clientName: `${reservation.client.firstName} ${reservation.client.lastName}`,
@@ -123,266 +203,339 @@ export const SendContractModal: React.FC<SendContractModalProps> = ({
       });
 
       if (result.success) {
-        // If requested, save email to client record
         if (saveEmailToClient && trimmedEmail !== reservation.client.email) {
           try {
-            await DatabaseService.updateClient(reservation.client.id, {
-              email: trimmedEmail,
-            });
+            await DatabaseService.updateClient(reservation.client.id, { email: trimmedEmail });
           } catch (updateError) {
+            // L'email est parti : échouer ici serait pire que de ne pas
+            // mémoriser l'adresse. On trace, et on continue.
             console.error('Error updating client email:', updateError);
-            // Don't fail the whole operation if email update fails
           }
         }
 
-        setNotification({
-          type: 'success',
-          message: lang === 'fr' 
-            ? `${documentNames[documentType]} envoyé avec succès! ✅`
-            : `تم إرسال ${documentNames[documentType]} بنجاح! ✅`,
-        });
-
-        // Close modal after success
-        setTimeout(() => {
-          onClose();
-        }, 1500);
+        setPhase('sent');
+        // La coche reste à l'écran le temps d'être vue, puis la fenêtre part.
+        setTimeout(onClose, 1700);
       } else {
+        setPhase('form');
         setNotification({
           type: 'error',
-          message: result.message || (lang === 'fr' ? 'Erreur lors de l\'envoi' : 'خطأ في الإرسال'),
+          message: result.message || T("Erreur lors de l'envoi", 'خطأ في الإرسال'),
         });
       }
     } catch (error: any) {
       console.error('Error sending email:', error);
+      setPhase('form');
       setNotification({
         type: 'error',
-        message: error.message || (lang === 'fr' 
-          ? 'Erreur lors de l\'envoi du document'
-          : 'خطأ في إرسال المستند'),
+        message:
+          error.message || T("Erreur lors de l'envoi du document", 'خطأ في إرسال المستند'),
       });
-    } finally {
-      setLoading(false);
     }
   };
 
-  const bgNotificationColor = 
-    notification?.type === 'success' ? 'bg-green-50 border-green-200 text-green-800' :
-    notification?.type === 'error' ? 'bg-red-50 border-red-200 text-red-800' :
-    'bg-blue-50 border-blue-200 text-blue-800';
+  const emailChanged = Boolean(clientEmail) && clientEmail !== reservation.client.email;
 
   return (
-    <AnimatePresence>
-      <motion.div
-        key="backdrop"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        className="fixed inset-0 backdrop-blur-sm z-40"
-        onClick={onClose}
-      />
-      <motion.div
-        key="modal"
-        initial={{ opacity: 0, scale: 0.95, y: 20 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.95, y: 20 }}
-        className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      >
-        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border border-saas-border flex flex-col max-h-[90vh]">
-          {/* Header */}
-          <div className="bg-linear-to-r from-blue-600 via-purple-600 to-pink-600 text-white p-8 flex items-center justify-between border-b border-white/10">
-            <div>
-              <h2 className="text-2xl font-black uppercase tracking-tighter flex items-center gap-3">
-                📧 {lang === 'fr' ? 'Envoyer un Document' : 'إرسال مستند'}
-              </h2>
-              <p className="text-white/70 text-[10px] font-bold uppercase tracking-widest mt-1">
-                {lang === 'fr' ? 'Envoi par email au client' : 'إرسال بريد إلكتروني للعميل'}
-              </p>
-            </div>
-            <button
-              onClick={onClose}
-              className="p-2.5 hover:bg-white/20 rounded-lg transition-colors"
-              disabled={loading}
+    <Modal
+      open
+      onClose={onClose}
+      // Pendant l'envoi, un clic sur le voile ne doit pas interrompre la
+      // requête : la fenêtre se verrouille jusqu'au résultat.
+      dismissable={phase === 'form'}
+      tone="mail"
+      size="md"
+      icon={Mail}
+      title={T('Envoyer un document', 'إرسال مستند')}
+      subtitle={T('Par email, au format PDF', 'عبر البريد الإلكتروني بصيغة PDF')}
+      footer={
+        phase === 'form' ? (
+          <div className="flex gap-3 w-full">
+            <Button variant="outline" block onClick={onClose}>
+              {T('Annuler', 'إلغاء')}
+            </Button>
+            <Button
+              variant="mail"
+              block
+              icon={Send}
+              onClick={handleSendEmail}
+              disabled={!clientEmail || !senderEmail || loadingSender}
             >
-              <X className="w-6 h-6" />
-            </button>
+              {T(`Envoyer le ${docName.toLowerCase()}`, `إرسال ${docName}`)}
+            </Button>
           </div>
-
-          {/* Content */}
-          <div className="p-8 space-y-6 overflow-y-auto custom-scrollbar bg-white">
-            {/* Client Info */}
-            <div className="space-y-3">
-              <h3 className="font-bold text-saas-text-main">
-                👤 {lang === 'fr' ? 'Client' : 'العميل'}
-              </h3>
-              <div className="bg-slate-50 p-4 rounded-lg border border-slate-200">
-                <p className="font-bold text-saas-text-main">
+        ) : undefined
+      }
+    >
+      <AnimatePresence mode="wait">
+        {/* ══════════ ÉTAT 1 — LE FORMULAIRE ══════════ */}
+        {phase === 'form' && (
+          <motion.div
+            key="form"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0, scale: 0.97, filter: 'blur(4px)' }}
+            transition={{ duration: 0.22, ease: easeEnter }}
+            className="space-y-5"
+          >
+            {/* Le client concerné */}
+            <div className="ds-well p-4 flex items-center gap-3.5">
+              <span className="w-11 h-11 rounded-xl bg-saas-surface border border-saas-border flex items-center justify-center shrink-0 text-saas-primary-via">
+                <UserRound size={19} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="font-bold text-saas-text-main truncate">
                   {reservation.client.firstName} {reservation.client.lastName}
                 </p>
-                <p className="text-sm text-saas-text-muted">
-                  {lang === 'fr' ? 'Réservation #' : 'الحجز #'}{reservation.id}
+                <p className="text-xs text-saas-text-muted mt-0.5">
+                  {T('Réservation', 'الحجز')} #{reservation.id}
                 </p>
               </div>
+              <Badge tone="info">{activeDoc[lang]}</Badge>
             </div>
 
-            {/* Email Input */}
-            <div className="space-y-2">
-              <label className="block font-bold text-saas-text-main">
-                📧 {lang === 'fr' ? 'Email du Client' : 'بريد العميل'}
-              </label>
-              <input
-                type="email"
-                value={clientEmail}
-                onChange={(e) => setClientEmail(e.target.value)}
-                placeholder="client@example.com"
-                disabled={loading}
-                className="w-full px-4 py-3 border-2 border-slate-200 rounded-lg focus:border-blue-500 focus:outline-none transition-colors disabled:bg-slate-100"
-              />
-            </div>
-
-            {/* Template Language Selection */}
-            <div className="space-y-2">
-              <label className="block font-bold text-saas-text-main">
-                🌐 {lang === 'fr' ? 'Langue du Document' : 'لغة المستند'}
-              </label>
-              <div className="flex gap-3">
-                <button
-                  onClick={() => setTemplateLang('fr')}
-                  disabled={loading}
-                  className={`flex-1 py-3 px-4 rounded-lg font-bold transition-all ${
-                    templateLang === 'fr'
-                      ? 'bg-blue-600 text-white shadow-lg'
-                      : 'bg-slate-100 text-saas-text-main hover:bg-slate-200'
-                  } disabled:opacity-50`}
-                >
-                  🇫🇷 Français
-                </button>
-                <button
-                  onClick={() => setTemplateLang('ar')}
-                  disabled={loading}
-                  className={`flex-1 py-3 px-4 rounded-lg font-bold transition-all ${
-                    templateLang === 'ar'
-                      ? 'bg-blue-600 text-white shadow-lg'
-                      : 'bg-slate-100 text-saas-text-main hover:bg-slate-200'
-                  } disabled:opacity-50`}
-                >
-                  🇸🇦 العربية
-                </button>
-              </div>
-            </div>
-
-            {/* Document Type Selection */}
-            <div className="space-y-2">
-              <label className="block font-bold text-saas-text-main">
-                📄 {lang === 'fr' ? 'Type de Document' : 'نوع المستند'}
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                {[
-                  { id: 'contract', label: lang === 'fr' ? 'Contrat' : 'عقد', icon: '📄' },
-                  { id: 'devis', label: lang === 'fr' ? 'Devis' : 'عرض أسعار', icon: '📋' },
-                  { id: 'recu', label: lang === 'fr' ? 'Reçu' : 'إيصال', icon: '💳' },
-                  { id: 'engagement', label: lang === 'fr' ? 'Engagement' : 'التزام', icon: '🤝' },
-                  { id: 'facture', label: lang === 'fr' ? 'Facture' : 'الفاتورة', icon: '🧾' },
-                  { id: 'inspection', label: lang === 'fr' ? 'Inspection' : 'فحص', icon: '🔍' },
-                  { id: 'reservation', label: lang === 'fr' ? 'Réservation' : 'الحجز', icon: '📅' }
-                ].map((doc) => (
-                  <button
-                    key={doc.id}
-                    onClick={() => setDocumentType(doc.id as typeof documentType)}
-                    disabled={loading}
-                    className={`py-3 px-3 rounded-lg font-bold text-sm transition-all ${
-                      documentType === doc.id
-                        ? 'bg-gradient-to-r from-blue-600 to-purple-600 text-white shadow-lg'
-                        : 'bg-slate-100 text-saas-text-main hover:bg-slate-200'
-                    } disabled:opacity-50`}
-                  >
-                    {doc.icon} {doc.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Sender Email Display */}
-            <div className="space-y-2">
-              <label className="block font-bold text-saas-text-main">
-                {lang === 'fr' ? 'De (Email de contact):' : 'من (بريد الاتصال):'}
-              </label>
-              <div className="bg-slate-50 p-4 rounded-lg border border-slate-200">
-                {loadingSender ? (
-                  <div className="flex items-center gap-2">
-                    <Loader className="w-4 h-4 animate-spin" />
-                    <span className="text-sm text-saas-text-muted">
-                      {lang === 'fr' ? 'Chargement...' : 'جاري التحميل...'}
-                    </span>
-                  </div>
-                ) : (
-                  <p className="font-mono text-sm text-saas-text-main break-all">{senderEmail || 'N/A'}</p>
-                )}
-              </div>
-            </div>
-
-            {/* Save Email Checkbox */}
-            {clientEmail && clientEmail !== reservation.client.email && (
-              <label className="flex items-center gap-3 cursor-pointer p-3 bg-blue-50 rounded-lg border border-blue-200">
-                <input
-                  type="checkbox"
-                  checked={saveEmailToClient}
-                  onChange={(e) => setSaveEmailToClient(e.target.checked)}
-                  disabled={loading}
-                  className="w-5 h-5 text-blue-600 rounded focus:ring-blue-500"
+            {/* Destinataire */}
+            <Field
+              label={T('Email du client', 'بريد العميل')}
+              required
+              hint={
+                senderEmail
+                  ? `${T('Expéditeur', 'المرسل')} : ${senderEmail}`
+                  : loadingSender
+                    ? T('Chargement de l\'expéditeur…', 'جاري تحميل المرسل…')
+                    : undefined
+              }
+            >
+              <div className="relative">
+                <AtSign
+                  size={15}
+                  className="absolute ltr:left-3 rtl:right-3 top-1/2 -translate-y-1/2 text-saas-text-muted pointer-events-none"
                 />
-                <span className="text-sm font-bold text-saas-text-main">
-                  {lang === 'fr' 
-                    ? 'Enregistrer cet email pour le client'
-                    : 'احفظ هذا البريد للعميل'}
-                </span>
-              </label>
-            )}
+                <Input
+                  type="email"
+                  value={clientEmail}
+                  onChange={(e) => setClientEmail(e.target.value)}
+                  placeholder="client@example.com"
+                  dir="ltr"
+                  className="ltr:pl-9 rtl:pr-9"
+                />
+              </div>
+            </Field>
 
-            {/* Notification */}
+            {/* Langue du document */}
+            <Field label={T('Langue du document', 'لغة المستند')}>
+              <SegmentedTabs
+                value={templateLang}
+                onChange={setTemplateLang}
+                options={[
+                  { value: 'fr', label: 'Français', icon: Languages },
+                  { value: 'ar', label: 'العربية', icon: Languages },
+                ]}
+                className="w-full [&>button]:flex-1"
+              />
+            </Field>
+
+            {/* Type de document — une grille d'icônes plutôt qu'une liste :
+                on reconnaît la facture à sa forme, pas à son libellé. */}
+            <Field label={T('Type de document', 'نوع المستند')}>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {DOCUMENTS.map((doc) => {
+                  const active = documentType === doc.id;
+                  const DocIcon = doc.icon;
+                  return (
+                    <motion.button
+                      key={doc.id}
+                      type="button"
+                      onClick={() => setDocumentType(doc.id)}
+                      whileHover={{ y: -2 }}
+                      whileTap={{ scale: 0.96 }}
+                      transition={springSnappy}
+                      className={`ds-doc-chip ${active ? 'ds-doc-chip-on' : ''}`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="doc-chip-active"
+                          transition={springSoft}
+                          className="ds-doc-chip-bg"
+                        />
+                      )}
+                      <span className="relative z-10 flex flex-col items-center gap-1.5">
+                        <DocIcon size={18} />
+                        <span className="text-[11px] font-bold">{doc[lang]}</span>
+                      </span>
+                    </motion.button>
+                  );
+                })}
+              </div>
+            </Field>
+
+            {/* Mémoriser l'adresse : proposé seulement si elle a changé. */}
             <AnimatePresence>
-              {notification && (
+              {emailChanged && (
                 <motion.div
-                  key="notification"
-                  initial={{ opacity: 0, y: -10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  className={`p-4 rounded-lg border-2 text-sm font-bold ${bgNotificationColor}`}
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={springSoft}
+                  className="overflow-hidden"
                 >
-                  {notification.message}
+                  <Checkbox
+                    card
+                    tone="info"
+                    icon={Save}
+                    checked={saveEmailToClient}
+                    onChange={setSaveEmailToClient}
+                    label={T('Enregistrer cet email pour le client', 'احفظ هذا البريد للعميل')}
+                    hint={T(
+                      'La fiche client sera mise à jour',
+                      'سيتم تحديث بطاقة العميل'
+                    )}
+                  />
                 </motion.div>
               )}
             </AnimatePresence>
-          </div>
 
-          {/* Footer Buttons */}
-          <div className="bg-saas-bg p-8 border-t border-saas-border flex gap-3">
-            <button
-              onClick={onClose}
-              disabled={loading}
-              className="flex-1 py-3 px-4 rounded-lg font-bold bg-saas-bg hover:bg-saas-secondary-start/10 text-saas-text-muted border border-saas-border hover:border-saas-secondary-start/20 transition-all disabled:opacity-50"
-            >
-              {lang === 'fr' ? 'Annuler' : 'إلغاء'}
-            </button>
-            <button
-              onClick={handleSendEmail}
-              disabled={loading || !clientEmail || !senderEmail}
-              className="flex-1 py-3 px-4 rounded-lg font-bold bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white transition-all disabled:opacity-50 flex items-center justify-center gap-2"
-            >
-              {loading ? (
-                <>
-                  <Loader className="w-4 h-4 animate-spin" />
-                  {lang === 'fr' ? 'Envoi...' : 'جاري الإرسال...'}
-                </>
-              ) : (
-                <>
-                  <Send className="w-4 h-4" />
-                  {lang === 'fr' ? 'Envoyer' : 'إرسال'}
-                </>
+            <AnimatePresence>
+              {notification && (
+                <Notice
+                  key={notification.message}
+                  tone={notification.type === 'info' ? 'info' : notification.type}
+                  icon={notification.type === 'error' ? AlertCircle : Check}
+                >
+                  {notification.message}
+                </Notice>
               )}
-            </button>
-          </div>
-        </div>
-      </motion.div>
-    </AnimatePresence>
+            </AnimatePresence>
+          </motion.div>
+        )}
+
+        {/* ══════════ ÉTAT 2 — L'ENVOI ══════════
+            L'enveloppe traverse la scène en laissant une traînée, puis sort
+            par la droite ; les étapes s'inscrivent dessous. */}
+        {phase === 'sending' && (
+          <motion.div
+            key="sending"
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0 }}
+            transition={springSoft}
+            className="py-10 flex flex-col items-center text-center"
+          >
+            <div className="relative w-full h-28 flex items-center justify-center overflow-hidden">
+              {/* Onde émise au départ */}
+              {!reduced && (
+                <span className="absolute w-20 h-20 rounded-full border-2 border-cyan-400/50 ds-ripple" />
+              )}
+
+              {/* Traînée horizontale */}
+              {!reduced && (
+                <span className="absolute left-[18%] right-[18%] h-px bg-gradient-to-r from-transparent via-cyan-400/70 to-transparent ds-mail-trail" />
+              )}
+
+              <motion.span
+                // L'enveloppe part de la gauche, traverse, et repart : la
+                // boucle dure le temps de la requête, quelle qu'en soit la durée.
+                animate={
+                  reduced
+                    ? { opacity: [0.4, 1, 0.4] }
+                    : { x: ['-120%', '0%', '130%'], y: [6, -10, 4], rotate: [-8, 0, 10], opacity: [0, 1, 0] }
+                }
+                transition={{
+                  duration: reduced ? 1.2 : 1.6,
+                  repeat: Infinity,
+                  ease: reduced ? 'easeInOut' : easeEnter,
+                  times: reduced ? undefined : [0, 0.45, 1],
+                }}
+                className="relative z-10 w-16 h-16 rounded-2xl flex items-center justify-center text-white"
+                style={{
+                  backgroundImage: 'linear-gradient(135deg, #22d3ee, #0e7490)',
+                  boxShadow: '0 12px 32px -8px rgba(34, 211, 238, 0.65)',
+                }}
+              >
+                <Send size={26} />
+              </motion.span>
+            </div>
+
+            <h3 className="font-display font-black uppercase tracking-tight text-lg text-saas-text-main mt-2">
+              {T(`Envoi du ${docName.toLowerCase()}…`, `جاري إرسال ${docName}…`)}
+            </h3>
+            <p className="text-sm text-saas-text-muted mt-1.5">{clientEmail}</p>
+
+            {/* Les deux étapes réelles du traitement, dans l'ordre. */}
+            <div className="flex flex-col gap-2 mt-7 w-full max-w-xs">
+              {[
+                T('Génération du PDF', 'إنشاء ملف PDF'),
+                T('Remise au serveur de messagerie', 'التسليم إلى خادم البريد'),
+              ].map((step, i) => (
+                <motion.div
+                  key={step}
+                  initial={{ opacity: 0, x: -10 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: 0.25 + i * 0.75, ...springSoft }}
+                  className="flex items-center gap-2.5 text-xs font-semibold text-saas-text-muted"
+                >
+                  <motion.span
+                    animate={{ scale: [1, 1.35, 1], opacity: [0.4, 1, 0.4] }}
+                    transition={{ duration: 1.2, repeat: Infinity, delay: i * 0.3 }}
+                    className="w-1.5 h-1.5 rounded-full bg-cyan-400 shrink-0"
+                  />
+                  {step}
+                </motion.div>
+              ))}
+            </div>
+          </motion.div>
+        )}
+
+        {/* ══════════ ÉTAT 3 — ENVOYÉ ══════════ */}
+        {phase === 'sent' && (
+          <motion.div
+            key="sent"
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={springSoft}
+            className="py-12 flex flex-col items-center text-center"
+          >
+            <motion.span
+              // Le médaillon « rebondit » une fois : c'est le geste qui dit
+              // que quelque chose s'est conclu.
+              initial={{ scale: 0, rotate: -30 }}
+              animate={{ scale: [0, 1.18, 1], rotate: 0 }}
+              transition={{ duration: 0.55, ease: easeEnter, times: [0, 0.65, 1] }}
+              className="relative w-20 h-20 rounded-3xl flex items-center justify-center text-white"
+              style={{
+                backgroundImage: 'linear-gradient(135deg, #34d399, #059669)',
+                boxShadow: '0 16px 40px -10px rgba(16, 185, 129, 0.7)',
+              }}
+            >
+              <MailCheck size={34} />
+              {/* Halo qui s'écarte une seule fois */}
+              <motion.span
+                initial={{ scale: 1, opacity: 0.6 }}
+                animate={{ scale: 1.9, opacity: 0 }}
+                transition={{ duration: 0.9, ease: easeEnter }}
+                className="absolute inset-0 rounded-3xl border-2 border-emerald-400"
+              />
+            </motion.span>
+
+            <motion.h3
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.25, ...springSoft }}
+              className="font-display font-black uppercase tracking-tight text-lg text-saas-text-main mt-6"
+            >
+              {T('Document envoyé', 'تم إرسال المستند')}
+            </motion.h3>
+            <motion.p
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.33, ...springSoft }}
+              className="text-sm text-saas-text-muted mt-2"
+            >
+              {docName} · {clientEmail}
+            </motion.p>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </Modal>
   );
 };

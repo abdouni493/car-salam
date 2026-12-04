@@ -1,0 +1,1480 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   SYSTÈME D'INTERFACE DU BACK-OFFICE  ·  classes `ds-*`
+   ──────────────────────────────────────────────────────────────────────────
+   Écrit À LA MAIN (contrairement à theme-carbon.css, qui est généré).
+
+   PRINCIPE CENTRAL — une teinte, deux thèmes, zéro duplication.
+   Chaque classe de ton ne pose qu'une variable : `--ds-tone`. Les surfaces,
+   textes et bordures en sont dérivés par `color-mix()` avec deux variables
+   de thème :
+
+     --ds-mix      le fond sur lequel la teinte est diluée
+                   (blanc en clair, #151519 en carbone)
+     --ds-on       vers quoi le texte est poussé pour rester lisible
+                   (noir en clair, blanc en carbone)
+
+   Conséquence : le thème carbone n'a que CES DEUX variables à redéfinir,
+   en bas de ce fichier. Ajouter un ton, c'est ajouter une ligne, et il est
+   juste dans les deux peaux d'office.
+
+   La palette carbone ne change pas : le rouge sang reste
+   #C8102E / #FF4D52 / #8A0A1C, les surfaces #0E0E11 / #151519.
+   Les tons sémantiques (succès, alerte, danger…) sont les mêmes familles
+   Tailwind que le reste du produit utilisait déjà.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* ── Dilution des teintes (thème clair) ── */
+  --ds-mix: #ffffff;
+  --ds-on: #06080f;
+
+  /* ENCRE TEINTÉE — la part de `--ds-on` mélangée dans un TEXTE coloré.
+     Un seul réglage pour tout le fichier : les huit libellés teintés
+     (valeur d'indicateur, pastille, bandeau, titre de panneau…) passaient
+     chacun par un pourcentage choisi à la main, entre 60 % et 80 % de
+     teinte. Sur blanc, un vert ou un ambre à 72 % de teinte plafonne vers
+     4,1:1 — sous le seuil AA pour du 13 px gras. 46 % d'encre les ramène
+     tous au-dessus de 4,5:1 sans effacer la couleur.
+
+     ATTENTION — ce `color-mix` ne peut PAS être rangé dans une variable
+     ici. Une propriété personnalisée déclarée sur `:root` voit ses `var()`
+     imbriqués substitués SUR `:root`, où `--ds-tone` n'existe pas : la
+     valeur devient invalide et chaque texte teinté retombe sur la couleur
+     héritée (tout le produit en monochrome). La formule est donc répétée
+     dans chaque règle, là où `--ds-tone` est réellement posé. */
+  --ds-on-pct: 46%;
+
+  /* Intensité des aplats teintés */
+  --ds-fill-soft: 9%;
+  --ds-fill-hover: 15%;
+  --ds-edge: 26%;
+
+  /* ── Élévation ──
+     Trois marches seulement. Au-delà, l'œil ne distingue plus. */
+  --ds-shadow-1: 0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.04);
+  --ds-shadow-2: 0 2px 4px rgba(15, 23, 42, 0.05), 0 12px 28px -12px rgba(15, 23, 42, 0.18);
+  --ds-shadow-3: 0 4px 8px rgba(15, 23, 42, 0.06), 0 32px 64px -20px rgba(15, 23, 42, 0.28);
+
+  /* Liseré intérieur qui donne du relief aux surfaces */
+  --ds-inset: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+
+  /* ── Rythme ── */
+  --ds-r-sm: 0.625rem;
+  --ds-r-md: 0.875rem;
+  --ds-r-lg: 1.125rem;
+  --ds-r-xl: 1.5rem;
+
+  /* ── Tons sémantiques ──
+     Nommés par intention, pas par couleur : changer ici repeint tout
+     le produit sans toucher à un seul composant. */
+  --ds-t-primary: var(--color-saas-primary-via);
+  --ds-t-success: #10b981;
+  --ds-t-warning: #f59e0b;
+  --ds-t-danger: #ef4444;
+  --ds-t-info: #3b82f6;
+  --ds-t-violet: #8b5cf6;
+  --ds-t-print: #6366f1;
+  --ds-t-mail: #06b6d4;
+  --ds-t-money: #059669;
+  --ds-t-neutral: var(--color-saas-text-muted);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   1. BOUTONS
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.ds-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  position: relative;
+  isolation: isolate;
+  border: 1px solid transparent;
+  /* Motion gère transform : ne pas le mettre en transition, sinon les deux
+     se battent et le relâchement du clic saccade. */
+  transition: background-color 180ms var(--ease-enter),
+    background-image 180ms var(--ease-enter), border-color 180ms var(--ease-enter),
+    box-shadow 180ms var(--ease-enter), color 180ms var(--ease-enter);
+  -webkit-tap-highlight-color: transparent;
+}
+.ds-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+.ds-btn:focus-visible {
+  outline: 2px solid var(--color-saas-primary-via);
+  outline-offset: 2px;
+}
+
+/* ── Boutons pleins ──
+   Un dégradé à 135° de la teinte vers son ombre : la lumière vient d'en
+   haut à gauche, comme partout ailleurs dans l'interface. */
+.ds-btn-fill {
+  color: #fff;
+  background-image: linear-gradient(
+    135deg,
+    var(--ds-tone) 0%,
+    color-mix(in srgb, var(--ds-tone) 72%, #000) 100%
+  );
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12),
+    0 6px 16px -6px color-mix(in srgb, var(--ds-tone) 55%, transparent);
+}
+.ds-btn-fill:hover:not(:disabled) {
+  background-image: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--ds-tone) 88%, #fff) 0%,
+    color-mix(in srgb, var(--ds-tone) 80%, #000) 100%
+  );
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.14),
+    0 14px 32px -8px color-mix(in srgb, var(--ds-tone) 65%, transparent);
+}
+
+.ds-btn-primary {
+  --ds-tone: var(--color-saas-primary-start);
+  color: #fff;
+  background-image: linear-gradient(
+    135deg,
+    var(--color-saas-primary-start),
+    var(--color-saas-primary-end)
+  );
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12),
+    0 6px 16px -6px color-mix(in srgb, var(--color-saas-primary-start) 55%, transparent);
+}
+.ds-btn-primary:hover:not(:disabled) {
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.14),
+    0 14px 34px -8px color-mix(in srgb, var(--color-saas-primary-start) 68%, transparent);
+  filter: brightness(1.08);
+}
+
+.ds-btn-success { --ds-tone: var(--ds-t-success); }
+.ds-btn-warning { --ds-tone: var(--ds-t-warning); }
+.ds-btn-danger  { --ds-tone: var(--ds-t-danger); }
+.ds-btn-print   { --ds-tone: var(--ds-t-print); }
+.ds-btn-mail    { --ds-tone: var(--ds-t-mail); }
+
+.ds-btn-success,
+.ds-btn-warning,
+.ds-btn-danger,
+.ds-btn-print,
+.ds-btn-mail {
+  color: #fff;
+  background-image: linear-gradient(
+    135deg,
+    var(--ds-tone) 0%,
+    color-mix(in srgb, var(--ds-tone) 72%, #000) 100%
+  );
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12),
+    0 6px 16px -6px color-mix(in srgb, var(--ds-tone) 55%, transparent);
+}
+.ds-btn-success:hover:not(:disabled),
+.ds-btn-warning:hover:not(:disabled),
+.ds-btn-danger:hover:not(:disabled),
+.ds-btn-print:hover:not(:disabled),
+.ds-btn-mail:hover:not(:disabled) {
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.14),
+    0 14px 32px -8px color-mix(in srgb, var(--ds-tone) 65%, transparent);
+  filter: brightness(1.08);
+}
+
+/* ── Bouton neutre appuyé ── */
+.ds-btn-secondary {
+  color: var(--color-saas-text-main);
+  background-color: color-mix(in srgb, var(--color-saas-text-muted) 12%, var(--ds-mix));
+  border-color: var(--color-saas-border);
+  box-shadow: var(--ds-shadow-1);
+}
+.ds-btn-secondary:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--color-saas-text-muted) 20%, var(--ds-mix));
+  border-color: color-mix(in srgb, var(--color-saas-text-muted) 36%, transparent);
+}
+
+/* ── Bouton contour ──
+   La bordure prend l'accent au survol, le fond à peine : l'action reste
+   secondaire, mais devient évidemment cliquable. */
+.ds-btn-outline {
+  color: var(--color-saas-text-main);
+  background-color: var(--color-saas-surface);
+  border-color: var(--color-saas-border);
+  box-shadow: var(--ds-shadow-1);
+}
+.ds-btn-outline:hover:not(:disabled) {
+  color: var(--color-saas-primary-via);
+  border-color: color-mix(in srgb, var(--color-saas-primary-via) 50%, transparent);
+  background-color: color-mix(in srgb, var(--color-saas-primary-via) 7%, var(--ds-mix));
+}
+
+/* ── Bouton fantôme ── */
+.ds-btn-ghost {
+  color: var(--color-saas-text-muted);
+  background-color: transparent;
+}
+.ds-btn-ghost:hover:not(:disabled) {
+  color: var(--color-saas-text-main);
+  background-color: color-mix(in srgb, var(--color-saas-text-muted) 14%, transparent);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   2. PASTILLES D'ACTION (cartes, lignes de tableau)
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.ds-act {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2.25rem;
+  border-radius: var(--ds-r-sm);
+  cursor: pointer;
+  flex-shrink: 0;
+  color: var(--ds-tone);
+  background-color: color-mix(in srgb, var(--ds-tone) var(--ds-fill-soft), var(--ds-mix));
+  border: 1px solid color-mix(in srgb, var(--ds-tone) var(--ds-edge), transparent);
+  transition: background-color 160ms var(--ease-enter), border-color 160ms var(--ease-enter),
+    box-shadow 160ms var(--ease-enter), color 160ms var(--ease-enter);
+}
+.ds-act:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--ds-tone) var(--ds-fill-hover), var(--ds-mix));
+  border-color: color-mix(in srgb, var(--ds-tone) 52%, transparent);
+  box-shadow: 0 4px 14px -6px color-mix(in srgb, var(--ds-tone) 60%, transparent);
+}
+.ds-act:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.ds-act:focus-visible {
+  outline: 2px solid var(--ds-tone);
+  outline-offset: 2px;
+}
+
+.ds-act-view     { --ds-tone: var(--ds-t-info); }
+.ds-act-edit     { --ds-tone: var(--ds-t-warning); }
+.ds-act-print    { --ds-tone: var(--ds-t-print); }
+.ds-act-mail     { --ds-tone: var(--ds-t-mail); }
+.ds-act-money    { --ds-tone: var(--ds-t-money); }
+.ds-act-delete   { --ds-tone: var(--ds-t-danger); }
+.ds-act-contract { --ds-tone: var(--ds-t-violet); }
+.ds-act-invoice  { --ds-tone: var(--ds-t-success); }
+.ds-act-neutral  { --ds-tone: var(--color-saas-text-muted); }
+
+/* Les pastilles réunies en un seul rail : une barre d'actions, pas un
+   essaim de boutons. */
+.ds-actionbar {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.3125rem;
+  border-radius: var(--ds-r-md);
+  background-color: var(--color-saas-bg);
+  border: 1px solid var(--color-saas-border);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   3. EN-TÊTE DE PAGE
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.ds-pagehead {
+  position: relative;
+  overflow: hidden;
+  padding: 1.5rem;
+  border-radius: var(--ds-r-xl);
+  background-color: var(--color-saas-surface);
+  border: 1px solid var(--color-saas-border);
+  box-shadow: var(--ds-shadow-2);
+}
+@media (min-width: 1024px) {
+  .ds-pagehead { padding: 1.75rem 2rem; }
+}
+
+/* Halo d'accent en haut à gauche — la seule touche de couleur de l'en-tête. */
+.ds-pagehead-glow {
+  position: absolute;
+  top: -40%;
+  left: -8%;
+  width: 28rem;
+  height: 28rem;
+  pointer-events: none;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--color-saas-primary-via) 13%, transparent) 0%,
+    transparent 68%
+  );
+}
+
+.ds-pagehead-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  flex-shrink: 0;
+  border-radius: var(--ds-r-lg);
+  color: #fff;
+  background-image: linear-gradient(
+    135deg,
+    var(--color-saas-primary-start),
+    var(--color-saas-primary-end)
+  );
+  box-shadow: 0 8px 22px -8px color-mix(in srgb, var(--color-saas-primary-start) 70%, transparent);
+}
+
+.ds-pagehead-title {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  line-height: 1.1;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+  color: var(--color-saas-text-main);
+}
+@media (min-width: 1024px) {
+  .ds-pagehead-title { font-size: 1.875rem; }
+}
+
+.ds-pagehead-sub {
+  margin-top: 0.375rem;
+  font-size: 0.625rem;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--color-saas-primary-via);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   4. INDICATEURS CHIFFRÉS
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.ds-tile {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+  padding: 1.125rem;
+  overflow: hidden;
+  border-radius: var(--ds-r-lg);
+  background-color: var(--color-saas-surface);
+  border: 1px solid color-mix(in srgb, var(--ds-tone) var(--ds-edge), transparent);
+  box-shadow: var(--ds-shadow-1);
+  transition: box-shadow 220ms var(--ease-enter), border-color 220ms var(--ease-enter);
+}
+/* Dégradé de teinte posé en biais : la tuile est colorée sans être pastel. */
+.ds-tile::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--ds-tone) 11%, transparent) 0%,
+    transparent 62%
+  );
+}
+.ds-tile:hover {
+  border-color: color-mix(in srgb, var(--ds-tone) 48%, transparent);
+  box-shadow: var(--ds-shadow-2), 0 0 0 1px color-mix(in srgb, var(--ds-tone) 16%, transparent);
+}
+
+.ds-tile-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex-shrink: 0;
+  border-radius: var(--ds-r-md);
+  color: #fff;
+  background-image: linear-gradient(
+    135deg,
+    var(--ds-tone),
+    color-mix(in srgb, var(--ds-tone) 68%, #000)
+  );
+  box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--ds-tone) 70%, transparent);
+}
+
+.ds-tile-value {
+  position: relative;
+  font-family: var(--font-display);
+  font-size: 1.625rem;
+  line-height: 1;
+  font-weight: 900;
+  letter-spacing: -0.035em;
+  color: color-mix(in srgb, var(--ds-tone) calc(100% - var(--ds-on-pct)), var(--ds-on));
+  font-variant-numeric: tabular-nums;
+}
+.ds-tile-unit {
+  position: relative;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: color-mix(in srgb, var(--ds-tone) calc(100% - var(--ds-on-pct)), var(--ds-on));
+  opacity: 0.8;
+}
+.ds-tile-label {
+  position: relative;
+  margin-top: 0.3125rem;
+  font-size: 0.625rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-saas-text-muted);
+}
+.ds-tile-hint {
+  position: relative;
+  margin-top: 0.1875rem;
+  font-size: 0.6875rem;
+  color: var(--color-saas-text-muted);
+  opacity: 0.75;
+}
+
+.ds-tile-primary { --ds-tone: var(--ds-t-primary); }
+.ds-tile-success { --ds-tone: var(--ds-t-success); }
+.ds-tile-warning { --ds-tone: var(--ds-t-warning); }
+.ds-tile-danger  { --ds-tone: var(--ds-t-danger); }
+.ds-tile-info    { --ds-tone: var(--ds-t-info); }
+.ds-tile-violet  { --ds-tone: var(--ds-t-violet); }
+.ds-tile-neutral { --ds-tone: var(--color-saas-text-muted); }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   5. CARTES ET SECTIONS
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.ds-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--ds-r-lg);
+  background-color: var(--color-saas-surface);
+  border: 1px solid var(--color-saas-border);
+  box-shadow: var(--ds-shadow-1);
+  transition: box-shadow 260ms var(--ease-enter), border-color 260ms var(--ease-enter);
+}
+.ds-card-interactive { cursor: pointer; }
+.ds-card-interactive:hover {
+  border-color: color-mix(in srgb, var(--color-saas-primary-via) 45%, transparent);
+  box-shadow: var(--ds-shadow-3);
+}
+
+.ds-section {
+  border-radius: var(--ds-r-lg);
+  background-color: var(--color-saas-surface);
+  border: 1px solid var(--color-saas-border);
+  box-shadow: var(--ds-shadow-1);
+  overflow: hidden;
+}
+.ds-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.875rem 1.125rem;
+  border-bottom: 1px solid var(--color-saas-border);
+  background-color: var(--color-saas-bg);
+}
+.ds-section-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 0.5rem;
+  color: var(--color-saas-primary-via);
+  background-color: color-mix(in srgb, var(--color-saas-primary-via) 12%, var(--ds-mix));
+}
+.ds-section-title {
+  font-size: 0.6875rem;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--color-saas-text-main);
+}
+
+/* Creux dans une carte : plus sombre en carbone, plus clair en clair. */
+.ds-well {
+  border-radius: var(--ds-r-md);
+  background-color: var(--color-saas-bg);
+  border: 1px solid var(--color-saas-border);
+}
+
+/* Creux TEINTÉ : même géométrie que `ds-well`, mais coloré par son ton.
+   Sert aux blocs d'action isolés (sauvegarder / restaurer, zone sensible) :
+   la couleur annonce la nature de l'action avant qu'on lise le libellé.
+   Le dégradé part de la teinte et s'efface, pour que le bloc ne devienne
+   pas un deuxième aplat concurrent du bouton qu'il contient. */
+.ds-panel {
+  position: relative;
+  border-radius: var(--ds-r-lg);
+  padding: 1.125rem 1.25rem;
+  background-image: linear-gradient(
+    140deg,
+    color-mix(in srgb, var(--ds-tone) var(--ds-fill-soft), var(--ds-mix)),
+    color-mix(in srgb, var(--ds-tone) 3%, var(--ds-mix))
+  );
+  border: 1px solid color-mix(in srgb, var(--ds-tone) var(--ds-edge), transparent);
+  overflow: hidden;
+}
+/* Liseré de ton sur le bord d'attaque : lisible même en RTL (inset-inline). */
+.ds-panel::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 3px;
+  background-color: var(--ds-tone);
+  opacity: 0.85;
+}
+.ds-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: color-mix(in srgb, var(--ds-tone) calc(100% - var(--ds-on-pct)), var(--ds-on));
+}
+.ds-panel-text {
+  font-size: 0.75rem;
+  line-height: 1.6;
+  /* Le gris sourd seul tombait à 4,4:1 sur l'aplat teinté clair : on le
+     tire vers la couleur de texte principale, ce qui l'assombrit en clair
+     et l'éclaircit en carbone — la hiérarchie tient, la lisibilité aussi. */
+  color: color-mix(in srgb, var(--color-saas-text-muted) 76%, var(--color-saas-text-main));
+}
+.ds-panel-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.125rem;
+  height: 2.125rem;
+  border-radius: 0.625rem;
+  flex-shrink: 0;
+  color: color-mix(in srgb, var(--ds-tone) calc(100% - var(--ds-on-pct)), var(--ds-on));
+  background-color: color-mix(in srgb, var(--ds-tone) 16%, var(--ds-mix));
+  border: 1px solid color-mix(in srgb, var(--ds-tone) 24%, transparent);
+}
+
+.ds-panel-success { --ds-tone: var(--ds-t-success); }
+.ds-panel-info    { --ds-tone: var(--ds-t-info); }
+.ds-panel-warning { --ds-tone: var(--ds-t-warning); }
+.ds-panel-danger  { --ds-tone: var(--ds-t-danger); }
+.ds-panel-primary { --ds-tone: var(--ds-t-primary); }
+.ds-panel-violet  { --ds-tone: var(--ds-t-violet); }
+
+/* Vignette d'image (logo d'agence, photo de profil) : cadre en pointillé
+   quand elle est vide, pour dire « déposez quelque chose ici ». */
+.ds-avatar-frame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  background-color: var(--color-saas-bg);
+  border: 2px dashed color-mix(in srgb, var(--color-saas-text-muted) 40%, transparent);
+  color: var(--color-saas-text-muted);
+  transition: border-color 240ms var(--ease-enter), color 240ms var(--ease-enter);
+}
+.ds-avatar-frame-filled {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--color-saas-primary-via) 45%, transparent);
+}
+.ds-avatar-frame:hover {
+  border-color: color-mix(in srgb, var(--color-saas-primary-via) 70%, transparent);
+  color: var(--color-saas-primary-via);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   6. BARRE D'OUTILS
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.ds-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.75rem;
+  border-radius: var(--ds-r-lg);
+  background-color: var(--color-saas-surface);
+  border: 1px solid var(--color-saas-border);
+  box-shadow: var(--ds-shadow-1);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   7. PASTILLES D'ÉTAT
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.ds-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  padding: 0.25rem 0.5625rem;
+  border-radius: 0.5rem;
+  font-size: 0.625rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--ds-tone) calc(100% - var(--ds-on-pct)), var(--ds-on));
+  background-color: color-mix(in srgb, var(--ds-tone) 13%, var(--ds-mix));
+  border: 1px solid color-mix(in srgb, var(--ds-tone) 30%, transparent);
+}
+.ds-badge-primary { --ds-tone: var(--ds-t-primary); }
+.ds-badge-success { --ds-tone: var(--ds-t-success); }
+.ds-badge-warning { --ds-tone: var(--ds-t-warning); }
+.ds-badge-danger  { --ds-tone: var(--ds-t-danger); }
+.ds-badge-info    { --ds-tone: var(--ds-t-info); }
+.ds-badge-violet  { --ds-tone: var(--ds-t-violet); }
+.ds-badge-neutral { --ds-tone: var(--color-saas-text-muted); }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   8. ONGLETS SEGMENTÉS
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.ds-seg {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  padding: 0.25rem;
+  border-radius: var(--ds-r-md);
+  background-color: var(--color-saas-bg);
+  border: 1px solid var(--color-saas-border);
+}
+.ds-seg-btn {
+  position: relative;
+  padding: 0.5rem 0.875rem;
+  border-radius: var(--ds-r-sm);
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  color: var(--color-saas-text-muted);
+  transition: color 160ms var(--ease-enter);
+}
+.ds-seg-sm .ds-seg-btn { padding: 0.375rem 0.625rem; font-size: 0.625rem; }
+.ds-seg-btn:hover { color: var(--color-saas-text-main); }
+.ds-seg-btn-on { color: #fff; }
+
+/* Le curseur que Motion fait glisser d'un onglet à l'autre. */
+.ds-seg-pill {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: var(--ds-r-sm);
+  background-image: linear-gradient(
+    135deg,
+    var(--color-saas-primary-start),
+    var(--color-saas-primary-end)
+  );
+  box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--color-saas-primary-start) 70%, transparent);
+}
+.ds-seg-count {
+  padding: 0.0625rem 0.3125rem;
+  border-radius: 0.3125rem;
+  font-size: 0.5625rem;
+  background-color: rgba(255, 255, 255, 0.22);
+}
+.ds-seg-btn:not(.ds-seg-btn-on) .ds-seg-count {
+  background-color: color-mix(in srgb, var(--color-saas-text-muted) 18%, transparent);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   9. CHAMPS
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.ds-label {
+  display: block;
+  font-size: 0.625rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-saas-text-muted);
+}
+
+.ds-input {
+  width: 100%;
+  padding: 0.625rem 0.875rem;
+  border-radius: var(--ds-r-md);
+  font-size: 0.875rem;
+  font-weight: 500;
+  outline: none;
+  color: var(--color-saas-text-main);
+  background-color: var(--color-saas-surface);
+  border: 1px solid var(--color-saas-border);
+  transition: border-color 160ms var(--ease-enter), box-shadow 160ms var(--ease-enter),
+    background-color 160ms var(--ease-enter);
+}
+.ds-input::placeholder { color: var(--color-saas-text-muted); opacity: 0.7; }
+.ds-input:hover:not(:disabled):not(:focus) {
+  border-color: color-mix(in srgb, var(--color-saas-text-muted) 34%, transparent);
+}
+.ds-input:focus {
+  border-color: var(--color-saas-primary-via);
+  /* L'anneau est un box-shadow : il ne décale pas la mise en page. */
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-saas-primary-via) 18%, transparent);
+}
+.ds-input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  background-color: var(--color-saas-bg);
+}
+.ds-select { appearance: none; padding-right: 2.25rem; cursor: pointer; }
+
+.ds-field-hint { font-size: 0.6875rem; color: var(--color-saas-text-muted); opacity: 0.8; }
+.ds-field-error {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  --ds-tone: var(--ds-t-danger);
+  color: color-mix(in srgb, var(--ds-tone) calc(100% - var(--ds-on-pct)), var(--ds-on));
+}
+
+/* ── Champ de recherche ── */
+.ds-search { position: relative; display: flex; align-items: center; min-width: 0; }
+.ds-search-icon {
+  position: absolute;
+  left: 0.75rem;
+  pointer-events: none;
+  color: var(--color-saas-text-muted);
+}
+.ds-search-input {
+  width: 100%;
+  padding: 0.625rem 2.25rem 0.625rem 2.375rem;
+  border-radius: var(--ds-r-md);
+  font-size: 0.875rem;
+  outline: none;
+  color: var(--color-saas-text-main);
+  background-color: var(--color-saas-surface);
+  border: 1px solid var(--color-saas-border);
+  transition: border-color 160ms var(--ease-enter), box-shadow 160ms var(--ease-enter);
+}
+.ds-search-input::placeholder { color: var(--color-saas-text-muted); opacity: 0.7; }
+.ds-search-input:focus {
+  border-color: var(--color-saas-primary-via);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-saas-primary-via) 18%, transparent);
+}
+.ds-search-clear {
+  position: absolute;
+  right: 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 9999px;
+  cursor: pointer;
+  color: var(--color-saas-text-muted);
+  background-color: color-mix(in srgb, var(--color-saas-text-muted) 16%, transparent);
+}
+.ds-search-clear:hover {
+  color: var(--color-saas-text-main);
+  background-color: color-mix(in srgb, var(--color-saas-text-muted) 28%, transparent);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   10. CASES, INTERRUPTEURS
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.ds-check-row,
+.ds-switch-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.ds-check-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  flex-shrink: 0;
+  border-radius: 0.375rem;
+  color: #fff;
+  background-color: var(--color-saas-surface);
+  border: 2px solid color-mix(in srgb, var(--color-saas-text-muted) 42%, transparent);
+  transition: background-color 160ms var(--ease-enter), border-color 160ms var(--ease-enter);
+}
+.ds-check-box-on {
+  background-image: linear-gradient(
+    135deg,
+    var(--color-saas-primary-start),
+    var(--color-saas-primary-end)
+  );
+  border-color: var(--color-saas-primary-start);
+}
+
+/* Case présentée comme une carte : toute la ligne est cliquable. */
+.ds-check-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  border-radius: var(--ds-r-md);
+  cursor: pointer;
+  user-select: none;
+  background-color: var(--color-saas-bg);
+  border: 1px solid var(--color-saas-border);
+  transition: background-color 180ms var(--ease-enter), border-color 180ms var(--ease-enter);
+}
+.ds-check-card:hover {
+  border-color: color-mix(in srgb, var(--color-saas-text-muted) 34%, transparent);
+}
+.ds-check-card-on {
+  background-color: color-mix(in srgb, var(--ds-tone) 9%, var(--ds-mix));
+  border-color: color-mix(in srgb, var(--ds-tone) 42%, transparent);
+}
+.ds-check-primary { --ds-tone: var(--ds-t-primary); }
+.ds-check-success { --ds-tone: var(--ds-t-success); }
+.ds-check-warning { --ds-tone: var(--ds-t-warning); }
+.ds-check-danger  { --ds-tone: var(--ds-t-danger); }
+.ds-check-info    { --ds-tone: var(--ds-t-info); }
+.ds-check-violet  { --ds-tone: var(--ds-t-violet); }
+.ds-check-neutral { --ds-tone: var(--color-saas-text-muted); }
+
+.ds-check-label {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--color-saas-text-main);
+}
+.ds-check-hint {
+  display: block;
+  margin-top: 0.125rem;
+  font-size: 0.6875rem;
+  color: var(--color-saas-text-muted);
+}
+
+.ds-switch {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 2.625rem;
+  height: 1.5rem;
+  padding: 0.1875rem;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  cursor: pointer;
+  background-color: color-mix(in srgb, var(--color-saas-text-muted) 32%, transparent);
+  border: 1px solid transparent;
+  transition: background-color 200ms var(--ease-enter);
+}
+.ds-switch-on {
+  justify-content: flex-end;
+  background-image: linear-gradient(
+    135deg,
+    var(--color-saas-primary-start),
+    var(--color-saas-primary-end)
+  );
+}
+.ds-switch-knob {
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 9999px;
+  background-color: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   11. MODALES
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.ds-modal-backdrop {
+  background-color: rgba(8, 10, 18, 0.55);
+  backdrop-filter: blur(10px) saturate(1.2);
+  -webkit-backdrop-filter: blur(10px) saturate(1.2);
+}
+
+.ds-modal {
+  overflow: hidden;
+  border-radius: var(--ds-r-xl);
+  background-color: var(--color-saas-surface);
+  border: 1px solid var(--color-saas-border);
+  box-shadow: var(--ds-shadow-3), 0 0 0 1px rgba(0, 0, 0, 0.04);
+}
+
+.ds-modal-head {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.125rem 1.25rem;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--color-saas-border);
+  overflow: hidden;
+}
+@media (min-width: 640px) {
+  .ds-modal-head { padding: 1.375rem 1.75rem; }
+}
+/* Teinte de l'en-tête : un voile, pas un aplat saturé — le titre reste lisible
+   dans les deux thèmes sans inverser sa couleur. */
+.ds-modal-head::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    120deg,
+    color-mix(in srgb, var(--ds-tone) 16%, transparent) 0%,
+    color-mix(in srgb, var(--ds-tone) 5%, transparent) 46%,
+    transparent 78%
+  );
+}
+.ds-modal-head-primary { --ds-tone: var(--ds-t-primary); }
+.ds-modal-head-print   { --ds-tone: var(--ds-t-print); }
+.ds-modal-head-mail    { --ds-tone: var(--ds-t-mail); }
+.ds-modal-head-success { --ds-tone: var(--ds-t-success); }
+.ds-modal-head-warning { --ds-tone: var(--ds-t-warning); }
+.ds-modal-head-danger  { --ds-tone: var(--ds-t-danger); }
+.ds-modal-head-neutral { --ds-tone: var(--color-saas-text-muted); }
+
+.ds-modal-head-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex-shrink: 0;
+  border-radius: var(--ds-r-md);
+  color: #fff;
+  background-image: linear-gradient(
+    135deg,
+    var(--ds-tone),
+    color-mix(in srgb, var(--ds-tone) 66%, #000)
+  );
+  box-shadow: 0 8px 20px -8px color-mix(in srgb, var(--ds-tone) 72%, transparent);
+}
+
+.ds-modal-title {
+  position: relative;
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  line-height: 1.2;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  color: var(--color-saas-text-main);
+}
+@media (min-width: 640px) {
+  .ds-modal-title { font-size: 1.1875rem; }
+}
+.ds-modal-subtitle {
+  position: relative;
+  margin-top: 0.25rem;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-saas-text-muted);
+}
+.ds-modal-close { position: relative; }
+
+.ds-modal-body { padding: 1.25rem; }
+@media (min-width: 640px) {
+  .ds-modal-body { padding: 1.75rem; }
+}
+
+.ds-modal-foot {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
+  flex-shrink: 0;
+  border-top: 1px solid var(--color-saas-border);
+  background-color: var(--color-saas-bg);
+}
+@media (min-width: 640px) {
+  .ds-modal-foot { padding: 1.125rem 1.75rem; }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   12. ÉTATS VIDES, SQUELETTES, NOTIFICATIONS
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.ds-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 3.5rem 1.5rem;
+  border-radius: var(--ds-r-xl);
+  background-color: var(--color-saas-surface);
+  border: 1px dashed color-mix(in srgb, var(--color-saas-text-muted) 32%, transparent);
+}
+.ds-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 4.5rem;
+  height: 4.5rem;
+  margin-bottom: 1.25rem;
+  border-radius: var(--ds-r-xl);
+  color: var(--color-saas-text-muted);
+  background-color: var(--color-saas-bg);
+  border: 1px solid var(--color-saas-border);
+}
+.ds-empty-title {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--color-saas-text-main);
+}
+.ds-empty-msg {
+  max-width: 28rem;
+  margin-top: 0.5rem;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  color: var(--color-saas-text-muted);
+}
+
+.ds-skeleton {
+  border-radius: var(--ds-r-md);
+  background: linear-gradient(
+    90deg,
+    var(--color-saas-bg) 25%,
+    color-mix(in srgb, var(--color-saas-text-muted) 12%, var(--color-saas-bg)) 50%,
+    var(--color-saas-bg) 75%
+  );
+  background-size: 200% 100%;
+  animation: ds-shimmer 1.4s linear infinite;
+}
+@keyframes ds-shimmer {
+  from { background-position: 200% 0; }
+  to   { background-position: -200% 0; }
+}
+
+.ds-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.875rem 1rem;
+  border-radius: var(--ds-r-md);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: color-mix(in srgb, var(--ds-tone) calc(100% - var(--ds-on-pct)), var(--ds-on));
+  background-color: color-mix(in srgb, var(--ds-tone) 11%, var(--ds-mix));
+  border: 1px solid color-mix(in srgb, var(--ds-tone) 32%, transparent);
+}
+.ds-notice-success { --ds-tone: var(--ds-t-success); }
+.ds-notice-error   { --ds-tone: var(--ds-t-danger); }
+.ds-notice-info    { --ds-tone: var(--ds-t-info); }
+.ds-notice-warning { --ds-tone: var(--ds-t-warning); }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   13. TABLEAUX
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.ds-table { width: 100%; font-size: 0.875rem; border-collapse: collapse; }
+.ds-table thead th {
+  padding: 0.75rem 1rem;
+  text-align: left;
+  white-space: nowrap;
+  font-size: 0.5625rem;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--color-saas-text-muted);
+  background-color: var(--color-saas-bg);
+  border-bottom: 1px solid var(--color-saas-border);
+  /* L'en-tête reste visible quand le corps du tableau défile. */
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+[dir='rtl'] .ds-table thead th { text-align: right; }
+.ds-table tbody td {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--color-saas-border);
+  vertical-align: middle;
+}
+.ds-table tbody tr:last-child td { border-bottom: 0; }
+.ds-table tbody tr {
+  transition: background-color 140ms var(--ease-enter);
+}
+.ds-table tbody tr:hover {
+  background-color: color-mix(in srgb, var(--color-saas-primary-via) 5%, transparent);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   14. SIDEBAR
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.ds-sidebar {
+  display: flex;
+  flex-direction: column;
+  /* Hauteur de la fenêtre VISIBLE : sur mobile, 100vh passe sous la barre
+     d'adresse et coupe le bouton de déconnexion. */
+  height: 100dvh;
+  background-color: var(--color-saas-surface);
+  border-inline-end: 1px solid var(--color-saas-border);
+}
+
+.ds-sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1.125rem 1rem;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--color-saas-border);
+}
+
+/* La zone qui défile SEULE. `overscroll-behavior: contain` empêche le
+   défilement de se propager à la page quand on arrive en bout de liste. */
+.ds-sidebar-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 0.875rem 0.625rem 1.25rem;
+}
+
+.ds-sidebar-foot {
+  flex-shrink: 0;
+  padding: 0.875rem 0.75rem;
+  border-top: 1px solid var(--color-saas-border);
+  background-color: var(--color-saas-bg);
+}
+
+/* ── Intitulé de groupe ── */
+.ds-nav-group {
+  padding: 0 0.625rem;
+  margin: 1.125rem 0 0.4375rem;
+  font-size: 0.5625rem;
+  font-weight: 900;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--color-saas-text-muted);
+  opacity: 0.62;
+}
+.ds-nav-group:first-child { margin-top: 0.125rem; }
+
+/* ── Entrée de navigation ── */
+.ds-nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.625rem 0.6875rem;
+  border-radius: var(--ds-r-md);
+  cursor: pointer;
+  text-align: start;
+  color: var(--color-saas-text-muted);
+  transition: color 160ms var(--ease-enter), background-color 160ms var(--ease-enter);
+}
+.ds-nav-item:hover { color: var(--color-saas-text-main); }
+.ds-nav-item:hover:not(.ds-nav-item-on) {
+  background-color: color-mix(in srgb, var(--color-saas-text-muted) 10%, transparent);
+}
+.ds-nav-item-on { color: var(--color-saas-text-main); }
+
+/* Le fond de l'entrée active : élément unique que Motion fait glisser
+   (layoutId), d'où le `position: absolute`. */
+.ds-nav-pill {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: var(--ds-r-md);
+  background-color: color-mix(in srgb, var(--color-saas-primary-via) 12%, var(--ds-mix));
+  border: 1px solid color-mix(in srgb, var(--color-saas-primary-via) 34%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--color-saas-primary-via) 14%, transparent);
+}
+/* Le trait d'accent collé au bord intérieur. */
+.ds-nav-pill::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: -1px;
+  top: 22%;
+  bottom: 22%;
+  width: 3px;
+  border-radius: 9999px;
+  background-image: linear-gradient(
+    to bottom,
+    var(--color-saas-primary-via),
+    var(--color-saas-primary-start)
+  );
+  box-shadow: 0 0 10px color-mix(in srgb, var(--color-saas-primary-via) 70%, transparent);
+}
+
+.ds-nav-icon {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.875rem;
+  height: 1.875rem;
+  flex-shrink: 0;
+  border-radius: 0.5625rem;
+  transition: color 160ms var(--ease-enter), background-color 160ms var(--ease-enter);
+}
+.ds-nav-item-on .ds-nav-icon {
+  color: #fff;
+  background-image: linear-gradient(
+    135deg,
+    var(--color-saas-primary-start),
+    var(--color-saas-primary-end)
+  );
+  box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--color-saas-primary-start) 75%, transparent);
+}
+.ds-nav-item:not(.ds-nav-item-on) .ds-nav-icon {
+  background-color: color-mix(in srgb, var(--color-saas-text-muted) 11%, transparent);
+}
+.ds-nav-item:not(.ds-nav-item-on):hover .ds-nav-icon {
+  color: var(--color-saas-primary-via);
+  background-color: color-mix(in srgb, var(--color-saas-primary-via) 14%, transparent);
+}
+
+.ds-nav-label {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Compteur à droite d'une entrée (commandes web, alertes). */
+.ds-nav-count {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.3125rem;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  font-size: 0.625rem;
+  font-weight: 900;
+  color: #fff;
+  background-image: linear-gradient(
+    135deg,
+    var(--ds-tone),
+    color-mix(in srgb, var(--ds-tone) 68%, #000)
+  );
+  box-shadow: 0 2px 8px -2px color-mix(in srgb, var(--ds-tone) 80%, transparent);
+}
+.ds-nav-count-alert { --ds-tone: var(--ds-t-danger); }
+.ds-nav-count-info  { --ds-tone: var(--ds-t-info); }
+
+/* ── Bouton de déconnexion ── */
+.ds-nav-logout {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.6875rem 0.6875rem;
+  border-radius: var(--ds-r-md);
+  cursor: pointer;
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  --ds-tone: var(--ds-t-danger);
+  color: color-mix(in srgb, var(--ds-tone) calc(100% - var(--ds-on-pct)), var(--ds-on));
+  background-color: transparent;
+  border: 1px solid transparent;
+  transition: background-color 160ms var(--ease-enter), border-color 160ms var(--ease-enter);
+}
+.ds-nav-logout:hover {
+  background-color: color-mix(in srgb, var(--ds-t-danger) 11%, var(--ds-mix));
+  border-color: color-mix(in srgb, var(--ds-t-danger) 30%, transparent);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   15. ANIMATION D'ENVOI PAR EMAIL
+   Le bouton « Envoyer » n'est pas un bouton qui charge : l'enveloppe part.
+   Utilisée par SendContractModal (cf. ses commentaires).
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* Traînée horizontale derrière l'avion en vol */
+@keyframes ds-mail-trail {
+  0%   { transform: scaleX(0); opacity: 0; }
+  35%  { transform: scaleX(1); opacity: 0.9; }
+  100% { transform: scaleX(1); opacity: 0; }
+}
+.ds-mail-trail {
+  transform-origin: left center;
+  animation: ds-mail-trail 900ms var(--ease-enter) forwards;
+}
+
+/* Onde circulaire émise au moment du clic */
+@keyframes ds-ripple {
+  from { transform: scale(0.3); opacity: 0.55; }
+  to   { transform: scale(2.6); opacity: 0; }
+}
+.ds-ripple { animation: ds-ripple 720ms var(--ease-enter) forwards; }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   16. DIVERS
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* Barre de défilement fine, teintée par le thème. Posée ici pour que les
+   nouvelles zones défilantes (sidebar, corps de modale) l'héritent. */
+.ds-sidebar-scroll::-webkit-scrollbar,
+.custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+.ds-sidebar-scroll::-webkit-scrollbar-track { background: transparent; }
+.ds-sidebar-scroll::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background-color: color-mix(in srgb, var(--color-saas-text-muted) 30%, transparent);
+}
+.ds-sidebar-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--color-saas-primary-via) 55%, transparent);
+}
+
+/* Chiffres alignés en colonne dans les tableaux de montants. */
+.ds-num { font-variant-numeric: tabular-nums; }
+
+/* Séparateur avec libellé centré. */
+.ds-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.5625rem;
+  font-weight: 900;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--color-saas-text-muted);
+}
+.ds-divider::before,
+.ds-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background-color: var(--color-saas-border);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   17. THÈME CARBONE — les deux variables qui retournent tout le fichier
+   ──────────────────────────────────────────────────────────────────────────
+   Les teintes se diluent désormais dans le noir des cartes (#151519) et les
+   textes teintés sont poussés vers le blanc : une pastille « succès » devient
+   un vert translucide à texte vert clair, au lieu d'un pastel éblouissant à
+   texte vert foncé. Le rouge sang de la marque reste la couleur d'accent,
+   héritée de --color-saas-primary-* que theme-carbon.css a déjà redéfini.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+html[data-admin-theme='carbon']:not([data-surface='site']) {
+  --ds-mix: #151519;
+  --ds-on: #ffffff;
+  /* Sur noir la teinte vive porte déjà : 24 % de blanc suffit (≈ 9:1). */
+  --ds-on-pct: 24%;
+
+  /* Sur noir, une teinte à 9 % est invisible : on monte les aplats. */
+  --ds-fill-soft: 13%;
+  --ds-fill-hover: 22%;
+  --ds-edge: 30%;
+
+  /* L'ombre noire ne se voit pas sur du noir : l'élévation passe par un
+     liseré clair en haut et une ombre portée beaucoup plus profonde. */
+  --ds-shadow-1: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 2px 8px rgba(0, 0, 0, 0.4);
+  --ds-shadow-2: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 32px rgba(0, 0, 0, 0.5);
+  --ds-shadow-3: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 28px 64px rgba(0, 0, 0, 0.68);
+  --ds-inset: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+
+  /* Les tons sémantiques gagnent en luminosité pour tenir sur le noir. */
+  --ds-t-success: #34d399;
+  --ds-t-warning: #fbbf24;
+  --ds-t-danger: #f87171;
+  --ds-t-info: #60a5fa;
+  --ds-t-violet: #a78bfa;
+  --ds-t-print: #818cf8;
+  --ds-t-mail: #22d3ee;
+  --ds-t-money: #34d399;
+}
+
+/* Le voile des modales est déjà sombre : en carbone on l'assombrit encore,
+   sinon la fenêtre ne se détache plus du fond. */
+html[data-admin-theme='carbon']:not([data-surface='site']) .ds-modal-backdrop {
+  background-color: rgba(0, 0, 0, 0.72);
+}
+
+/* Boutons pleins : le remplissage reprend le rouge PROFOND (#C8102E →
+   #8A0A1C), pas le rouge de texte #FF4D52, sur lequel le blanc ne passerait
+   pas le contraste AA. */
+html[data-admin-theme='carbon']:not([data-surface='site']) .ds-btn-primary,
+html[data-admin-theme='carbon']:not([data-surface='site']) .ds-pagehead-icon,
+html[data-admin-theme='carbon']:not([data-surface='site']) .ds-seg-pill,
+html[data-admin-theme='carbon']:not([data-surface='site']) .ds-check-box-on,
+html[data-admin-theme='carbon']:not([data-surface='site']) .ds-switch-on,
+html[data-admin-theme='carbon']:not([data-surface='site']) .ds-nav-item-on .ds-nav-icon {
+  background-image: linear-gradient(135deg, #c8102e, #8a0a1c);
+}
+
+/* Champs : un cran plus clair que la carte, pour qu'on voie où écrire. */
+html[data-admin-theme='carbon']:not([data-surface='site']) .ds-input,
+html[data-admin-theme='carbon']:not([data-surface='site']) .ds-search-input {
+  background-color: #1c1c22;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+html[data-admin-theme='carbon']:not([data-surface='site']) .ds-btn-outline,
+html[data-admin-theme='carbon']:not([data-surface='site']) .ds-check-box {
+  background-color: #1c1c22;
+}
+
+/* Le liseré clair du haut des surfaces claires n'a pas de sens sur noir. */
+html[data-admin-theme='carbon']:not([data-surface='site']) .ds-pagehead,
+html[data-admin-theme='carbon']:not([data-surface='site']) .ds-modal {
+  box-shadow: var(--ds-shadow-3);
+}
+
+/* ── Moins d'animations : on coupe le décoratif, pas l'information ── */
+@media (prefers-reduced-motion: reduce) {
+  .ds-skeleton { animation: none; }
+  .ds-mail-trail,
+  .ds-ripple { animation: none; opacity: 0; }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   18. PASTILLE DE CHOIX DE DOCUMENT (envoi par email, impression)
+   Une grille d'icônes plutôt qu'une liste de libellés : on reconnaît la
+   facture à sa forme avant de lire son nom.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.ds-doc-chip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.75rem 0.5rem;
+  border-radius: var(--ds-r-md);
+  cursor: pointer;
+  color: var(--color-saas-text-muted);
+  background-color: var(--color-saas-bg);
+  border: 1px solid var(--color-saas-border);
+  transition: color 160ms var(--ease-enter), border-color 160ms var(--ease-enter);
+}
+.ds-doc-chip:hover { color: var(--color-saas-text-main); }
+.ds-doc-chip-on { color: #fff; border-color: transparent; }
+
+/* Fond de la pastille active : élément unique que Motion déplace d'un choix
+   à l'autre (layoutId), d'où `position: absolute`. */
+.ds-doc-chip-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: var(--ds-r-md);
+  background-image: linear-gradient(135deg, var(--ds-t-mail), color-mix(in srgb, var(--ds-t-mail) 62%, #000));
+  box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--ds-t-mail) 72%, transparent);
+}

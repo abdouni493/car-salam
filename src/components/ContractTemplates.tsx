@@ -1,6 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Printer, Download, Edit2, Copy, ChevronRight, Save } from 'lucide-react';
+import {
+  Printer, Download, Edit2, ChevronRight, Save, FileSignature, FileStack, ArrowLeft,
+} from 'lucide-react';
+import {
+  Modal, Button, Badge, staggerContainer, staggerItem, springSoft, springSnappy,
+} from './ui';
 import { supabase } from '../supabase';
 
 interface ContractTemplate {
@@ -431,148 +436,141 @@ export const ContractTemplates: React.FC<ContractTemplatesProps> = ({
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 overflow-y-auto"
-    >
-      <motion.div
-        initial={{ scale: 0.95 }}
-        animate={{ scale: 1 }}
-        exit={{ scale: 0.95 }}
-        className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full my-8"
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-slate-200">
-          <h2 className="text-2xl font-black text-slate-900">
-            {selectedTemplate ? 'Éditer Contrat' : 'Sélectionner un Modèle'}
-          </h2>
-          <button
-            onClick={onClose}
-            className="p-2 hover:bg-slate-100 rounded-lg transition-colors"
-          >
-            <X className="w-6 h-6" />
-          </button>
-        </div>
-
-        {/* Content */}
-        <div className="p-6 overflow-y-auto max-h-[70vh]">
-          {!selectedTemplate ? (
-            // Template Selection
-            <div className="space-y-4">
-              {templates.map((template) => (
-                <motion.button
-                  key={template.id}
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                  onClick={() => handleSelectTemplate(template.language)}
-                  className="w-full p-6 rounded-xl border-2 border-slate-200 hover:border-blue-500 hover:bg-blue-50 transition-all text-left group"
-                >
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h3 className="text-lg font-bold text-slate-900 group-hover:text-blue-600">
-                        {template.name}
-                      </h3>
-                      <p className="text-sm text-slate-600 mt-1">
-                        {template.description}
-                      </p>
-                    </div>
-                    <ChevronRight className="w-6 h-6 text-slate-400 group-hover:text-blue-600" />
-                  </div>
-                </motion.button>
-              ))}
-            </div>
-          ) : (
-            // Contract Editor
-            <div className="space-y-4">
+    <Modal
+      open
+      onClose={onClose}
+      tone="print"
+      size="xl"
+      icon={selectedTemplate ? FileSignature : FileStack}
+      title={selectedTemplate ? 'Éditer le contrat' : 'Choisir un modèle'}
+      subtitle={
+        selectedTemplate
+          ? isEditing
+            ? 'Mode édition · HTML du modèle'
+            : 'Aperçu du contrat rempli'
+          : 'Sélectionnez la langue du contrat'
+      }
+      headerExtra={
+        selectedTemplate ? (
+          <Badge tone={selectedTemplate === 'fr' ? 'info' : 'violet'}>
+            {selectedTemplate === 'fr' ? 'Français' : 'العربية'}
+          </Badge>
+        ) : undefined
+      }
+      footer={
+        selectedTemplate ? (
+          <div className="flex items-center justify-between w-full gap-3">
+            <Button variant="ghost" icon={ArrowLeft} onClick={() => setSelectedTemplate(null)}>
+              Retour
+            </Button>
+            <div className="flex flex-wrap items-center gap-2.5">
               {isEditing ? (
+                <Button variant="success" icon={Save} onClick={handleSaveTemplate}>
+                  Enregistrer
+                </Button>
+              ) : (
+                <>
+                  <Button variant="outline" icon={Edit2} onClick={handleEditTemplate}>
+                    Éditer
+                  </Button>
+                  <Button variant="print" icon={Printer} onClick={handlePrint}>
+                    Imprimer
+                  </Button>
+                </>
+              )}
+              <Button variant="primary" icon={Download} onClick={handleSaveContract}>
+                Utiliser
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <Button variant="outline" className="ms-auto" onClick={onClose}>
+            Fermer
+          </Button>
+        )
+      }
+    >
+      <AnimatePresence mode="wait">
+        {!selectedTemplate ? (
+          /* ══ CHOIX DU MODÈLE ══
+             Deux grandes cibles plutôt qu'une liste : le choix de la langue
+             engage tout le document, il mérite la pleine largeur. */
+          <motion.div
+            key="choose"
+            variants={staggerContainer}
+            initial="hidden"
+            animate="visible"
+            exit={{ opacity: 0, x: -20 }}
+            className="space-y-3"
+          >
+            {templates.map((template) => (
+              <motion.button
+                key={template.id}
+                variants={staggerItem}
+                whileHover={{ x: 5 }}
+                whileTap={{ scale: 0.99 }}
+                transition={springSnappy}
+                onClick={() => handleSelectTemplate(template.language)}
+                className="ds-card ds-card-interactive w-full p-5 text-start flex items-center gap-4 group"
+              >
+                <span
+                  className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 text-white ${
+                    template.language === 'fr'
+                      ? 'bg-gradient-to-br from-blue-500 to-blue-700'
+                      : 'bg-gradient-to-br from-violet-500 to-violet-700'
+                  }`}
+                >
+                  <FileSignature size={22} />
+                </span>
+                <span className="flex-1 min-w-0">
+                  <span className="block font-display font-black uppercase tracking-tight text-saas-text-main group-hover:text-saas-primary-via transition-colors">
+                    {template.name}
+                  </span>
+                  <span className="block text-sm text-saas-text-muted mt-0.5">
+                    {template.description}
+                  </span>
+                </span>
+                <ChevronRight
+                  size={20}
+                  className="shrink-0 text-saas-text-muted group-hover:text-saas-primary-via transition-colors rtl:rotate-180"
+                />
+              </motion.button>
+            ))}
+          </motion.div>
+        ) : (
+          /* ══ ÉDITION / APERÇU ══ */
+          <motion.div
+            key="edit"
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: 20 }}
+            transition={springSoft}
+          >
+            {isEditing ? (
+              <div className="space-y-2">
+                <p className="ds-label">Code HTML du modèle</p>
                 <textarea
                   value={editContent}
                   onChange={(e) => setEditContent(e.target.value)}
-                  className="w-full h-96 p-4 border-2 border-blue-500 rounded-lg font-mono text-sm focus:outline-none"
+                  spellCheck={false}
+                  dir="ltr"
+                  className="ds-input font-mono text-xs leading-relaxed h-96 resize-y"
                 />
-              ) : (
+              </div>
+            ) : (
+              /* L'aperçu reste une FEUILLE blanche : c'est le document tel
+                 qu'il sortira de l'imprimante, pas une surface de l'appli. */
+              <div className="bg-saas-bg rounded-xl p-4 sm:p-6">
                 <div
-                  className="prose prose-sm max-w-none p-6 border-2 border-slate-200 rounded-lg bg-white"
+                  className="prose prose-sm max-w-none mx-auto rounded-lg bg-white text-black p-6"
+                  style={{ boxShadow: '0 20px 56px -20px rgba(0,0,0,0.45)' }}
                   dangerouslySetInnerHTML={{ __html: renderTemplatePreview(editContent) }}
                 />
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Footer */}
-        <div className="flex items-center justify-between p-6 border-t border-slate-200 bg-slate-50">
-          {selectedTemplate ? (
-            <>
-              <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={() => setSelectedTemplate(null)}
-                className="px-6 py-2 text-slate-700 font-bold hover:bg-slate-200 rounded-lg transition-colors"
-              >
-                ← Retour
-              </motion.button>
-
-              <div className="flex gap-4">
-                {isEditing ? (
-                  <motion.button
-                    whileHover={{ scale: 1.05 }}
-                    whileTap={{ scale: 0.95 }}
-                    onClick={handleSaveTemplate}
-                    className="px-6 py-2 bg-green-500 text-white font-bold rounded-lg hover:bg-green-600 transition-colors flex items-center gap-2"
-                  >
-                    <Save className="w-4 h-4" />
-                    Enregistrer
-                  </motion.button>
-                ) : (
-                  <>
-                    <motion.button
-                      whileHover={{ scale: 1.05 }}
-                      whileTap={{ scale: 0.95 }}
-                      onClick={handleEditTemplate}
-                      className="px-6 py-2 bg-blue-500 text-white font-bold rounded-lg hover:bg-blue-600 transition-colors flex items-center gap-2"
-                    >
-                      <Edit2 className="w-4 h-4" />
-                      Éditer
-                    </motion.button>
-
-                    <motion.button
-                      whileHover={{ scale: 1.05 }}
-                      whileTap={{ scale: 0.95 }}
-                      onClick={handlePrint}
-                      className="px-6 py-2 bg-slate-500 text-white font-bold rounded-lg hover:bg-slate-600 transition-colors flex items-center gap-2"
-                    >
-                      <Printer className="w-4 h-4" />
-                      Imprimer
-                    </motion.button>
-                  </>
-                )}
-
-                <motion.button
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                  onClick={handleSaveContract}
-                  className="px-6 py-2 bg-purple-500 text-white font-bold rounded-lg hover:bg-purple-600 transition-colors flex items-center gap-2"
-                >
-                  <Download className="w-4 h-4" />
-                  Utiliser
-                </motion.button>
               </div>
-            </>
-          ) : (
-            <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              onClick={onClose}
-              className="ml-auto px-6 py-2 bg-slate-500 text-white font-bold rounded-lg hover:bg-slate-600 transition-colors"
-            >
-              Fermer
-            </motion.button>
-          )}
-        </div>
-      </motion.div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <style>{`
         /* =============================================================
@@ -857,6 +855,6 @@ export const ContractTemplates: React.FC<ContractTemplatesProps> = ({
           }
         }
       `}</style>
-    </motion.div>
+    </Modal>
   );
 };

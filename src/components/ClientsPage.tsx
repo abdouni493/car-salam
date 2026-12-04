@@ -5,7 +5,10 @@ import { ClientModal } from './ClientModal';
 import { ClientDetailsModal } from './ClientDetailsModal';
 import { ClientHistoryModal } from './ClientHistoryModal';
 import { ConfirmModal } from './ConfirmModal';
-import { Plus, Search } from 'lucide-react';
+import { Plus, Search, Users, AlertTriangle } from 'lucide-react';
+import {
+  PageHeader, Toolbar, SearchField, Button, Badge, Notice, EmptyState,
+} from './ui';
 import { motion, AnimatePresence } from 'motion/react';
 import { DatabaseService } from '../services/DatabaseService';
 
@@ -138,64 +141,53 @@ export const ClientsPage: React.FC<ClientsPageProps> = ({ lang, isAuthLoading = 
   };
 
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div className="flex flex-col gap-2">
-        <h2 className="text-3xl font-black text-saas-text-main uppercase tracking-tighter">
-          👥 {lang === 'fr' ? 'Clients' : 'العملاء'}
-        </h2>
-        <p className="text-saas-text-muted font-bold uppercase text-[10px] tracking-widest">
-          {lang === 'fr' 
-            ? 'Gestion des clients et des réservations' 
-            : 'إدارة العملاء والحجوزات'}
-        </p>
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        icon={Users}
+        title={lang === 'fr' ? 'Clients' : 'العملاء'}
+        subtitle={
+          lang === 'fr'
+            ? 'Fiches clients et historique de location'
+            : 'بطاقات العملاء وسجل الإيجار'
+        }
+        meta={
+          <Badge tone="info" icon={Users}>
+            {filteredClients.length} {lang === 'fr' ? 'clients' : 'عميل'}
+          </Badge>
+        }
+        actions={
+          <Button variant="primary" icon={Plus} onClick={handleAddClient}>
+            {lang === 'fr' ? 'Nouveau client' : 'عميل جديد'}
+          </Button>
+        }
+      />
 
-      {/* Error Display */}
+      {/* Une session expirée se répare d'un clic : le bouton vit dans le
+          message plutôt que de laisser l'utilisateur chercher quoi faire. */}
       {error && (
-        <motion.div
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="bg-red-50 border border-red-200 rounded-2xl p-4 flex items-center justify-between"
-        >
-          <div className="flex items-center gap-3">
-            <div className="text-red-500">⚠️</div>
-            <p className="text-red-700 font-medium">{error}</p>
-          </div>
-          {error.includes('Session expirée') && (
-            <button
-              onClick={() => window.location.reload()}
-              className="btn-saas-primary text-sm px-4 py-2"
-            >
-              {lang === 'fr' ? 'Se reconnecter' : 'إعادة الاتصال'}
-            </button>
-          )}
-        </motion.div>
+        <Notice tone="error" icon={AlertTriangle}>
+          <span className="flex items-center justify-between gap-4 w-full">
+            <span className="min-w-0">{error}</span>
+            {error.includes('Session expirée') && (
+              <Button size="xs" variant="danger" onClick={() => window.location.reload()}>
+                {lang === 'fr' ? 'Se reconnecter' : 'إعادة الاتصال'}
+              </Button>
+            )}
+          </span>
+        </Notice>
       )}
 
-      {/* Controls */}
-      <div className="flex flex-col sm:flex-row gap-4">
-        <div className="flex-1 relative">
-          <Search className="absolute left-4 top-3 text-saas-text-muted" size={18} />
-          <input
-            type="text"
-            placeholder={lang === 'fr' ? 'Rechercher un client...' : 'ابحث عن عميل...'}
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="input-saas pl-10"
-          />
-        </div>
-        <button
-          onClick={handleAddClient}
-          className="btn-saas-primary whitespace-nowrap"
-        >
-          <Plus size={18} />
-          {lang === 'fr' ? 'Nouveau Client' : 'عميل جديد'}
-        </button>
-      </div>
+      <Toolbar>
+        <SearchField
+          value={searchTerm}
+          onChange={setSearchTerm}
+          placeholder={lang === 'fr' ? 'Rechercher un client…' : 'ابحث عن عميل…'}
+          className="flex-1 min-w-[12rem]"
+        />
+      </Toolbar>
 
       {/* Clients Grid */}
-      <motion.div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <motion.div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         <AnimatePresence mode="popLayout">
           {filteredClients.length > 0 ? (
             filteredClients.map((client) => (
@@ -210,19 +202,22 @@ export const ClientsPage: React.FC<ClientsPageProps> = ({ lang, isAuthLoading = 
               />
             ))
           ) : (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.9 }}
-              className="col-span-full glass-card p-12 flex items-center justify-center text-center"
-            >
-              <div className="space-y-4">
-                <div className="text-6xl opacity-30">👥</div>
-                <p className="text-saas-text-muted font-semibold">
-                  {lang === 'fr' ? 'Aucun client trouvé' : 'لم يتم العثور على عملاء'}
-                </p>
-              </div>
-            </motion.div>
+            <div className="col-span-full">
+              <EmptyState
+                icon={Users}
+                title={lang === 'fr' ? 'Aucun client' : 'لا يوجد عملاء'}
+                message={
+                  lang === 'fr'
+                    ? 'Aucun client ne correspond à cette recherche.'
+                    : 'لا يوجد عميل يطابق هذا البحث.'
+                }
+                action={
+                  <Button variant="primary" icon={Plus} onClick={handleAddClient}>
+                    {lang === 'fr' ? 'Nouveau client' : 'عميل جديد'}
+                  </Button>
+                }
+              />
+            </div>
           )}
         </AnimatePresence>
       </motion.div>
