@@ -564,6 +564,105 @@
 .ds-panel-primary { --ds-tone: var(--ds-t-primary); }
 .ds-panel-violet  { --ds-tone: var(--ds-t-violet); }
 
+/* ── Ligne d'alerte ──
+   Le tableau de bord en empile jusqu'à une douzaine. Elles doivent se
+   distinguer par la GRAVITÉ, pas par la décoration : la teinte ne porte
+   donc que sur le liseré, la vignette et la pastille de délai. Le fond
+   reste neutre, sinon douze lignes colorées se neutralisent entre elles
+   et plus rien ne ressort. */
+.ds-alert {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  width: 100%;
+  padding: 0.75rem 0.875rem;
+  padding-inline-start: 1.125rem;
+  border-radius: var(--ds-r-md);
+  text-align: start;
+  background-color: var(--color-saas-bg);
+  border: 1px solid var(--color-saas-border);
+  transition: border-color 200ms var(--ease-enter), background-color 200ms var(--ease-enter);
+}
+.ds-alert::before {
+  content: '';
+  position: absolute;
+  inset-block: 0.5rem;
+  inset-inline-start: 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background-color: var(--ds-tone);
+}
+.ds-alert:hover {
+  background-color: color-mix(in srgb, var(--ds-tone) 7%, var(--color-saas-bg));
+  border-color: color-mix(in srgb, var(--ds-tone) 38%, transparent);
+}
+.ds-alert-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.625rem;
+  flex-shrink: 0;
+  color: color-mix(in srgb, var(--ds-tone) calc(100% - var(--ds-on-pct)), var(--ds-on));
+  background-color: color-mix(in srgb, var(--ds-tone) 15%, var(--ds-mix));
+}
+.ds-alert-title {
+  font-size: 0.8125rem;
+  font-weight: 800;
+  color: var(--color-saas-text-main);
+}
+.ds-alert-meta {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  color: var(--color-saas-text-muted);
+}
+.ds-alert-msg {
+  font-size: 0.75rem;
+  color: var(--color-saas-text-muted);
+}
+/* Pastille de délai : c'est l'information qu'on vient chercher. */
+.ds-alert-chip {
+  flex-shrink: 0;
+  padding: 0.3125rem 0.5625rem;
+  border-radius: 0.5rem;
+  font-size: 0.6875rem;
+  font-weight: 900;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--ds-tone) calc(100% - var(--ds-on-pct)), var(--ds-on));
+  background-color: color-mix(in srgb, var(--ds-tone) 15%, var(--ds-mix));
+  border: 1px solid color-mix(in srgb, var(--ds-tone) 28%, transparent);
+}
+
+.ds-alert-danger  { --ds-tone: var(--ds-t-danger); }
+.ds-alert-warning { --ds-tone: var(--ds-t-warning); }
+.ds-alert-info    { --ds-tone: var(--ds-t-info); }
+.ds-alert-success { --ds-tone: var(--ds-t-success); }
+
+/* ── Jauge horizontale (revenus, taux d'utilisation) ── */
+.ds-meter {
+  position: relative;
+  height: 0.5rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background-color: color-mix(in srgb, var(--color-saas-text-muted) 18%, transparent);
+}
+.ds-meter-fill {
+  height: 100%;
+  border-radius: 999px;
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--ds-tone) 70%, var(--ds-mix)),
+    var(--ds-tone)
+  );
+}
+.ds-meter-primary { --ds-tone: var(--ds-t-primary); }
+.ds-meter-success { --ds-tone: var(--ds-t-success); }
+.ds-meter-warning { --ds-tone: var(--ds-t-warning); }
+.ds-meter-danger  { --ds-tone: var(--ds-t-danger); }
+
 /* Vignette d'image (logo d'agence, photo de profil) : cadre en pointillé
    quand elle est vide, pour dire « déposez quelque chose ici ». */
 .ds-avatar-frame {
