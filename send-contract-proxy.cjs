@@ -69,10 +69,19 @@ app.all('/functions/v1/send-contract-email', async (req, res) => {
     console.log(`👤 Language: ${payload.language}`);
 
     // BREVO EMAIL SERVICE INTEGRATION
-    const BREVO_API_KEY = process.env.BREVO_API_KEY;
+    const BREVO_API_KEY = (
+      process.env.BREVO_API_KEY ||
+      process.env.VITE_BREVO_API_KEY ||
+      process.env.BREVO_KEY ||
+      process.env.SENDINBLUE_API_KEY ||
+      ''
+    ).trim();
 
     if (!BREVO_API_KEY) {
-      throw new Error('BREVO_API_KEY not configured in environment variables');
+      throw new Error(
+        'BREVO_API_KEY not configured in environment variables. Add it to your ' +
+          '.env file (local) or to the Vercel project settings (production).'
+      );
     }
 
     // Decode base64 PDF content

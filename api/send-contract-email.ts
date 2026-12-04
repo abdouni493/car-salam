@@ -36,11 +36,36 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     console.log(`👤 Language: ${payload.language}`);
 
     // BREVO EMAIL SERVICE INTEGRATION
-    const BREVO_API_KEY = process.env.BREVO_API_KEY;
+    // Accept the several names the key may have been stored under, so a deployment
+    // that used e.g. VITE_BREVO_API_KEY keeps working.
+    const BREVO_API_KEY = (
+      process.env.BREVO_API_KEY ||
+      process.env.VITE_BREVO_API_KEY ||
+      process.env.BREVO_KEY ||
+      process.env.SENDINBLUE_API_KEY ||
+      ''
+    ).trim();
 
     if (!BREVO_API_KEY) {
-      throw new Error('BREVO_API_KEY not configured');
+      console.error(
+        '❌ No Brevo API key found in the environment. Set BREVO_API_KEY in the ' +
+          'Vercel project (Settings → Environment Variables) and redeploy.'
+      );
+      return res.status(503).json({
+        success: false,
+        code: 'EMAIL_NOT_CONFIGURED',
+        error:
+          "Le service d'envoi d'email n'est pas configuré sur le serveur " +
+          '(clé API Brevo manquante). Ajoutez la variable BREVO_API_KEY dans ' +
+          'les paramètres du projet Vercel, puis redéployez.',
+      });
     }
+
+    const SENDER_EMAIL = (
+      payload.sender ||
+      process.env.BREVO_SENDER_EMAIL ||
+      'noreply@autolocation.com'
+    ).trim();
 
     // Build document type label
     const documentTypeLabels: Record<string, Record<string, string>> = {
@@ -69,7 +94,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       body: JSON.stringify({
         sender: {
           name: 'AUTO LOCATION',
-          email: payload.sender || 'noreply@autolocation.com',
+          email: SENDER_EMAIL,
         },
         to: [
           {
@@ -110,6 +135,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!emailResponse.ok) {
       const errorText = await emailResponse.text();
       console.error('❌ Brevo API error:', emailResponse.status, errorText);
+      if (emailResponse.status === 401) {
+        return res.status(502).json({
+          success: false,
+          code: 'EMAIL_AUTH_FAILED',
+          error:
+            'La clé API Brevo a été refusée (401). Vérifiez la valeur de ' +
+            'BREVO_API_KEY dans les variables d\'environnement Vercel.',
+        });
+      }
       throw new Error(`Brevo API error: ${emailResponse.status} - ${errorText}`);
     }
 
@@ -130,7 +164,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       body: JSON.stringify({
         sender: {
           name: 'AUTO LOCATION',
-          email: payload.sender || 'noreply@autolocation.com',
+          email: SENDER_EMAIL,
         },
         to: [{ email: COPY_EMAIL }],
         subject:
@@ -175,7 +209,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       message: `${docLabel} PDF sent successfully`,
       details: {
         to: payload.email,
-        from: payload.sender || 'noreply@autolocation.com',
+        from: SENDER_EMAIL,
         subject:
           payload.language === 'fr'
             ? `${docLabel} - AUTO LOCATION`

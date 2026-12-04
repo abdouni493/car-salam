@@ -435,7 +435,16 @@ export class EmailService {
 
       if (!response.ok) {
         const errorText = await response.text();
-        throw new Error(`Edge Function error (${response.status}): ${errorText}`);
+        // The API returns a JSON body with a readable `error` field; surface that
+        // instead of the raw HTTP envelope so the user sees what to fix.
+        let message = `Erreur serveur (${response.status})`;
+        try {
+          const parsed = JSON.parse(errorText);
+          if (parsed?.error) message = parsed.error;
+        } catch {
+          if (errorText) message = `${message}: ${errorText}`;
+        }
+        throw new Error(message);
       }
 
       const data = await response.json();
