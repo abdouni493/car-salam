@@ -243,63 +243,73 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     console.log('✅ Email with PDF attachment sent successfully via Brevo!');
     console.log('📧 Message ID:', emailData.messageId);
 
-    // Always send a copy to the fixed internal address
-    const COPY_EMAIL = 'icarmhd@gmail.com';
-    console.log(`📤 Sending copy to ${COPY_EMAIL}`);
-    const copyResponse = await fetch('https://api.brevo.com/v3/smtp/email', {
-      method: 'POST',
-      headers: {
-        'api-key': BREVO_API_KEY,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        sender: {
-          name: 'AUTO LOCATION',
-          email: SENDER_EMAIL,
-        },
-        to: [{ email: COPY_EMAIL }],
-        subject:
-          payload.language === 'fr'
-            ? `[Copie] ${docLabel} - ${payload.clientName}`
-            : `[نسخة] ${docLabel} - ${payload.clientName}`,
-        htmlContent: `
-<html>
-<body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
-  <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
-    <div style="text-align: center; margin-bottom: 20px;">
-      <h2 style="color: #2d7a4d; margin: 0;">AUTO LOCATION</h2>
-    </div>
-    <p style="font-size: 14px;">
-      ${
-        payload.language === 'fr'
-          ? `Copie de l'email envoyé à ${payload.clientName} (${payload.email}).<br><br>Veuillez trouver ci-joint le ${docLabel.toLowerCase()} en format PDF.`
-          : `نسخة من البريد المرسل إلى ${payload.clientName} (${payload.email}).<br><br>يرجى العثور على ${docLabel} في المرفق بصيغة PDF.`
-      }
-    </p>
-  </div>
-</body>
-</html>
-        `,
-        attachment: [
-          {
-            content: payload.pdfBase64,
-            name: `${docType}_${payload.reservationId}.pdf`,
-          },
-        ],
-      }),
-    });
-    // L'envoi au client a réussi : l'échec de la copie interne ne doit pas
-    // transformer la requête en erreur. Mais il ne doit pas non plus
-    // disparaître — il est remonté dans la réponse.
-    let copySent = true;
+    // Copie interne OPTIONNELLE, desactivee par defaut.
+    //
+    // Avant, une adresse etait codee en dur ici : CHAQUE document partait donc
+    // aussi chez ce tiers, quelle que soit l'agence qui envoyait. C'est le
+    // « deuxieme expediteur » que l'utilisateur recevait, et une fuite des
+    // donnees du client. Desormais le client est le seul destinataire, sauf si
+    // le deploiement definit explicitement BREVO_COPY_EMAIL.
+    const COPY_EMAIL = (process.env.BREVO_COPY_EMAIL || '').trim();
+    let copySent: boolean | undefined;
     let copyError = '';
-    if (!copyResponse.ok) {
-      const errText = await copyResponse.text();
-      copySent = false;
-      copyError = describeBrevoFailure(copyResponse.status, errText).error;
-      console.error('❌ Failed to send copy:', copyResponse.status, errText);
-    } else {
-      console.log('✅ Copy sent successfully!');
+
+    if (COPY_EMAIL) {
+      console.log(`📤 Sending copy to ${COPY_EMAIL}`);
+      const copyResponse = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': BREVO_API_KEY,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          sender: {
+            name: 'AUTO LOCATION',
+            email: SENDER_EMAIL,
+          },
+          to: [{ email: COPY_EMAIL }],
+          subject:
+            payload.language === 'fr'
+              ? `[Copie] ${docLabel} - ${payload.clientName}`
+              : `[نسخة] ${docLabel} - ${payload.clientName}`,
+          htmlContent: `
+  <html>
+  <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
+    <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
+      <div style="text-align: center; margin-bottom: 20px;">
+        <h2 style="color: #2d7a4d; margin: 0;">AUTO LOCATION</h2>
+      </div>
+      <p style="font-size: 14px;">
+        ${
+          payload.language === 'fr'
+            ? `Copie de l'email envoyé à ${payload.clientName} (${payload.email}).<br><br>Veuillez trouver ci-joint le ${docLabel.toLowerCase()} en format PDF.`
+            : `نسخة من البريد المرسل إلى ${payload.clientName} (${payload.email}).<br><br>يرجى العثور على ${docLabel} في المرفق بصيغة PDF.`
+        }
+      </p>
+    </div>
+  </body>
+  </html>
+          `,
+          attachment: [
+            {
+              content: payload.pdfBase64,
+              name: `${docType}_${payload.reservationId}.pdf`,
+            },
+          ],
+        }),
+      });
+      // L'envoi au client a réussi : l'échec de la copie interne ne doit pas
+      // transformer la requête en erreur. Mais il ne doit pas non plus
+      // disparaître — il est remonté dans la réponse.
+      if (!copyResponse.ok) {
+        const errText = await copyResponse.text();
+        copySent = false;
+        copyError = describeBrevoFailure(copyResponse.status, errText).error;
+        console.error('❌ Failed to send copy:', copyResponse.status, errText);
+      } else {
+        copySent = true;
+        console.log('✅ Copy sent successfully!');
+      }
     }
 
     const response = {
@@ -315,7 +325,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         documentType: docType,
         language: payload.language,
         messageId: emailData.messageId,
-        copySent,
+        ...(copySent === undefined ? {} : { copySent }),
         ...(copyError ? { copyError } : {}),
       },
     };

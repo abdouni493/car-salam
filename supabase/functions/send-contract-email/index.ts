@@ -143,8 +143,13 @@ serve(async (req: Request) => {
 
     const emailData = await emailResponse.json();
 
-    // Always send a copy to the fixed internal address
-    const COPY_EMAIL = "icarmhd@gmail.com";
+    // Copie interne OPTIONNELLE, desactivee par defaut.
+    //
+    // Avant, une adresse etait codee en dur ici : chaque document partait donc
+    // aussi chez ce tiers, quelle que soit l'agence qui envoyait. Le client est
+    // desormais le seul destinataire, sauf si BREVO_COPY_EMAIL est defini.
+    const COPY_EMAIL = (Deno.env.get("BREVO_COPY_EMAIL") || "").trim();
+    if (COPY_EMAIL) {
     const copyResponse = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
       headers: {
@@ -190,6 +195,7 @@ serve(async (req: Request) => {
     if (!copyResponse.ok) {
       const errText = await copyResponse.text();
       console.error("Failed to send copy:", errText);
+    }
     }
 
     // Return success response
