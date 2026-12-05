@@ -9,6 +9,86 @@
 const express = require('express');
 const cors = require('cors');
 
+
+/**
+ * Même classification des refus Brevo que la fonction Vercel
+ * (api/send-contract-email.ts). Volontairement dupliquée : ce proxy de
+ * développement est en CommonJS et tourne hors du bundle Vercel, donc il ne
+ * peut pas importer le module de la fonction. Les deux chemins doivent
+ * cependant donner le MÊME diagnostic, sinon on corrige en local un
+ * problème qu'on ne reconnaît plus en production.
+ *
+ * Le cas qui compte : Brevo renvoie 401 aussi bien pour une clé invalide que
+ * pour une IP non autorisée. Autoriser l'IP ne sert à rien côté Vercel, dont
+ * les adresses de sortie changent à chaque invocation — il faut désactiver
+ * la restriction dans Brevo.
+ */
+function describeBrevoFailure(status, bodyText) {
+  let brevoMessage = '';
+  let brevoCode = '';
+  try {
+    const parsed = JSON.parse(bodyText);
+    brevoMessage = String(parsed && parsed.message ? parsed.message : '');
+    brevoCode = String(parsed && parsed.code ? parsed.code : '');
+  } catch {
+    brevoMessage = (bodyText || '').slice(0, 300);
+  }
+
+  const haystack = `${brevoCode} ${brevoMessage}`.toLowerCase();
+  const mentionsIp =
+    haystack.includes('ip address') ||
+    haystack.includes('ip adress') ||
+    haystack.includes('authorised ip') ||
+    haystack.includes('authorized ip') ||
+    haystack.includes('unrecognised ip') ||
+    haystack.includes('unrecognized ip');
+
+  if ((status === 401 || status === 403) && mentionsIp) {
+    return {
+      httpStatus: 502,
+      code: 'EMAIL_IP_BLOCKED',
+      error:
+        "Brevo a refusé l'appel parce que l'adresse IP du serveur n'est pas " +
+        "dans sa liste d'IP autorisées. Les fonctions Vercel changent d'adresse " +
+        "à chaque appel : autoriser une IP ne règle le problème que pour un envoi. " +
+        "Désactivez la restriction d'IP dans Brevo (Paramètres → Sécurité → " +
+        "IP autorisées / Authorised IPs), puis réessayez.",
+    };
+  }
+
+  if (status === 401 || status === 403) {
+    return {
+      httpStatus: 502,
+      code: 'EMAIL_AUTH_FAILED',
+      error:
+        `Brevo a refusé la clé API (${status}). Vérifiez que BREVO_API_KEY est bien ` +
+        "une clé API v3 (elle commence par « xkeysib- ») et non une clé SMTP " +
+        "(« xsmtpsib- »)." +
+        (brevoMessage ? ` Réponse de Brevo : ${brevoMessage}` : ''),
+    };
+  }
+
+  if (status === 400 && haystack.includes('sender')) {
+    return {
+      httpStatus: 502,
+      code: 'EMAIL_SENDER_INVALID',
+      error:
+        "L'adresse d'expéditeur n'est pas validée dans Brevo. Ajoutez-la dans " +
+        'Brevo (Expéditeurs, domaines & IP dédiées → Expéditeurs) ou renseignez ' +
+        'BREVO_SENDER_EMAIL avec une adresse déjà vérifiée.' +
+        (brevoMessage ? ` Réponse de Brevo : ${brevoMessage}` : ''),
+    };
+  }
+
+  return {
+    httpStatus: 502,
+    code: 'EMAIL_SEND_FAILED',
+    error:
+      `Brevo a refusé l'envoi (${status}).` +
+      (brevoMessage ? ` Réponse de Brevo : ${brevoMessage}` : ''),
+  };
+}
+
 const app = express();
 const PORT = 3002;
 
@@ -152,7 +232,12 @@ app.all('/functions/v1/send-contract-email', async (req, res) => {
     if (!emailResponse.ok) {
       const errorText = await emailResponse.text();
       console.error('❌ Brevo API error:', emailResponse.status, errorText);
-      throw new Error(`Brevo API error: ${emailResponse.status} - ${errorText}`);
+      const failure = describeBrevoFailure(emailResponse.status, errorText);
+      return res.status(failure.httpStatus).json({
+        success: false,
+        code: failure.code,
+        error: failure.error,
+      });
     }
 
     const emailData = await emailResponse.json();

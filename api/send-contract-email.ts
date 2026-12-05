@@ -1,6 +1,101 @@
 // @ts-nocheck - Vercel runtime types
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
+/**
+ * ══════════════════════════════════════════════════════════════════════════
+ * LIRE UN REFUS DE BREVO
+ * ──────────────────────────────────────────────────────────────────────────
+ * Brevo renvoie 401 pour DEUX causes très différentes, avec le même code
+ * `unauthorized` :
+ *
+ *   · la clé est fausse            → {"message":"Key not found", …}
+ *   · l'IP appelante n'est pas     → {"message":"Unrecognised IP address.
+ *     dans la liste autorisée         You can add it to the list of
+ *                                     authorised IPs …", …}
+ *
+ * L'ancien code traitait les deux comme « vérifiez la valeur de la clé »,
+ * ce qui envoyait l'utilisateur vérifier encore et encore une clé qui était
+ * parfaitement valide.
+ *
+ * La distinction compte, parce que la seconde cause NE SE RÉGLE PAS en
+ * autorisant une IP : une fonction Vercel sort par un pool d'adresses
+ * partagées qui change d'un appel à l'autre. Autoriser l'IP du jour fait
+ * repasser UN envoi, puis l'invocation suivante sort par une autre adresse
+ * et le 401 revient. La seule issue est de désactiver la restriction d'IP
+ * côté Brevo. Le message le dit, au lieu de laisser deviner.
+ * ══════════════════════════════════════════════════════════════════════════
+ */
+function describeBrevoFailure(status: number, bodyText: string) {
+  let brevoMessage = '';
+  let brevoCode = '';
+  try {
+    const parsed = JSON.parse(bodyText);
+    brevoMessage = String(parsed?.message || '');
+    brevoCode = String(parsed?.code || '');
+  } catch {
+    brevoMessage = (bodyText || '').slice(0, 300);
+  }
+
+  const haystack = `${brevoCode} ${brevoMessage}`.toLowerCase();
+  const mentionsIp =
+    haystack.includes('ip address') ||
+    haystack.includes('ip adress') || // Brevo a longtemps écrit la faute
+    haystack.includes('authorised ip') ||
+    haystack.includes('authorized ip') ||
+    haystack.includes('unrecognised ip') ||
+    haystack.includes('unrecognized ip');
+
+  if ((status === 401 || status === 403) && mentionsIp) {
+    return {
+      httpStatus: 502,
+      code: 'EMAIL_IP_BLOCKED',
+      error:
+        "Brevo a refusé l'appel parce que l'adresse IP du serveur n'est pas " +
+        'dans sa liste d\'IP autorisées. Les fonctions Vercel changent d\'adresse ' +
+        'à chaque appel : autoriser une IP ne règle le problème que pour un envoi. ' +
+        'Désactivez la restriction d\'IP dans Brevo (Paramètres → Sécurité → ' +
+        'IP autorisées / Authorised IPs), puis réessayez.',
+      brevoMessage,
+    };
+  }
+
+  if (status === 401 || status === 403) {
+    return {
+      httpStatus: 502,
+      code: 'EMAIL_AUTH_FAILED',
+      error:
+        `Brevo a refusé la clé API (${status}). Vérifiez que BREVO_API_KEY est bien ` +
+        "une clé API v3 (elle commence par « xkeysib- ») et non une clé SMTP " +
+        '(« xsmtpsib- »), puis redéployez le projet Vercel.' +
+        (brevoMessage ? ` Réponse de Brevo : ${brevoMessage}` : ''),
+      brevoMessage,
+    };
+  }
+
+  // L'expéditeur doit être une adresse vérifiée dans le compte Brevo.
+  if (status === 400 && haystack.includes('sender')) {
+    return {
+      httpStatus: 502,
+      code: 'EMAIL_SENDER_INVALID',
+      error:
+        "L'adresse d'expéditeur n'est pas validée dans Brevo. Ajoutez-la dans " +
+        'Brevo (Expéditeurs, domaines & IP dédiées → Expéditeurs) ou renseignez ' +
+        'BREVO_SENDER_EMAIL avec une adresse déjà vérifiée.' +
+        (brevoMessage ? ` Réponse de Brevo : ${brevoMessage}` : ''),
+      brevoMessage,
+    };
+  }
+
+  return {
+    httpStatus: 502,
+    code: 'EMAIL_SEND_FAILED',
+    error:
+      `Brevo a refusé l'envoi (${status}).` +
+      (brevoMessage ? ` Réponse de Brevo : ${brevoMessage}` : ''),
+    brevoMessage,
+  };
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Handle CORS preflight
   if (req.method === 'OPTIONS') {
@@ -135,16 +230,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!emailResponse.ok) {
       const errorText = await emailResponse.text();
       console.error('❌ Brevo API error:', emailResponse.status, errorText);
-      if (emailResponse.status === 401) {
-        return res.status(502).json({
-          success: false,
-          code: 'EMAIL_AUTH_FAILED',
-          error:
-            'La clé API Brevo a été refusée (401). Vérifiez la valeur de ' +
-            'BREVO_API_KEY dans les variables d\'environnement Vercel.',
-        });
-      }
-      throw new Error(`Brevo API error: ${emailResponse.status} - ${errorText}`);
+      const failure = describeBrevoFailure(emailResponse.status, errorText);
+      return res.status(failure.httpStatus).json({
+        success: false,
+        code: failure.code,
+        error: failure.error,
+      });
     }
 
     const emailData = await emailResponse.json();
@@ -197,9 +288,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         ],
       }),
     });
+    // L'envoi au client a réussi : l'échec de la copie interne ne doit pas
+    // transformer la requête en erreur. Mais il ne doit pas non plus
+    // disparaître — il est remonté dans la réponse.
+    let copySent = true;
+    let copyError = '';
     if (!copyResponse.ok) {
       const errText = await copyResponse.text();
-      console.error('❌ Failed to send copy:', errText);
+      copySent = false;
+      copyError = describeBrevoFailure(copyResponse.status, errText).error;
+      console.error('❌ Failed to send copy:', copyResponse.status, errText);
     } else {
       console.log('✅ Copy sent successfully!');
     }
@@ -217,6 +315,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         documentType: docType,
         language: payload.language,
         messageId: emailData.messageId,
+        copySent,
+        ...(copyError ? { copyError } : {}),
       },
     };
 
