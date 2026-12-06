@@ -4,7 +4,7 @@ import { getDeliveryFeePayer } from '../utils/deliveryFee';
 import { computeRentalBasePrice } from '../utils/rentalPricing';
 import { ArrowLeft, ArrowRight, CheckCircle, AlertTriangle, Save, MapPin, CreditCard, Car as CarIcon, Camera, User, Plus, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { isAgencyDeliveryService, selectionFromServices, deliverySelectionToServices } from '../utils/agencyDelivery';
+import { isAgencyDeliveryService, selectionFromServices, deliverySelectionToServices, deliverySelectionTotal } from '../utils/agencyDelivery';
 import { Step1DatesLocations, Step2VehicleSelection, Step3DepartureInspection, Step4ClientSelection, Step5AdditionalServices, Step6FinalPricing } from './CreateReservationForm';
 import { DatabaseService } from '../services/DatabaseService';
 import { ReservationsService } from '../services/ReservationsService';
@@ -307,7 +307,11 @@ export const EditReservationForm: React.FC<EditReservationFormProps> = ({ lang, 
       // au-delà de 10 jours, ces frais sont pris en charge par le propriétaire et
       // ne sont donc pas facturés au client.
       const deliveryFee = formData.step6?.deliveryFee || 0;
-      const clientDeliveryFee = getDeliveryFeePayer(newTotalDays) === 'client' ? deliveryFee : 0;
+      // Frais de livraison d'agence (aller / retour), eux aussi acquis à 100 % à
+      // CAR SALAM mais facturés au client seulement en dessous du seuil.
+      const agencyDeliveryFee = deliverySelectionTotal(formData.step6?.agencyDelivery);
+      const ownerPaysDelivery = getDeliveryFeePayer(newTotalDays) === 'owner';
+      const clientDeliveryFee = ownerPaysDelivery ? 0 : deliveryFee + agencyDeliveryFee;
       // Le supplément « longue durée » n'est plus facturé au client (géré côté
       // propriétaire dans « Bénéfices par véhicule »).
       const longDurationFee = 0;

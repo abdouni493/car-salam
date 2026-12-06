@@ -1,4 +1,6 @@
 import { ReservationDetails, CarOwnerInfo, CommissionType } from '../types';
+import { reservationDeliveryTotal } from './agencyDelivery';
+import { splitDeliveryFees, DeliveryFeeSplit } from './deliveryFee';
 
 /** Coerce une valeur brute de la DB vers un `CommissionType` connu. */
 export const normalizeCommissionType = (raw: any): CommissionType =>
@@ -11,12 +13,52 @@ export const normalizeCommissionType = (raw: any): CommissionType =>
  *  - trigger `snapshot_reservation_commission` : à la clôture d'une location,
  *    commission = total_price × valeur/100 (percentage) ou montant fixe (amount),
  *    figée dans `reservations.commission_amount` ;
+ *  - RÈGLE CAR SALAM : les frais de livraison / restitution (Alger comme
+ *    inter-wilayas) reviennent à 100 % à l'agence. Ils sont donc RETIRÉS de la
+ *    base de commission : le propriétaire ne touche aucune part des frais, que
+ *    ce soit le client (< 10 jours) ou lui-même (>= 10 jours) qui les règle.
  *  - vue `consignment_earnings` :
  *      gross_revenue      = Σ total_price               (status = completed)
  *      agency_commission  = Σ commission_amount         (status = completed)
  *      owner_delivery_fees= Σ delivery_fee              (completed & payer = owner)
- *      owner_payout       = gross − commission − livraison propriétaire
+ *      owner_payout       = gross − commission − frais de livraison
  */
+
+/**
+ * Frais de livraison / restitution d'une location, et qui les règle.
+ *
+ * Deux sources s'additionnent :
+ *  - `reservation.deliveryFee` : option « livraison Alger / aéroport » ;
+ *  - les lignes de services de catégorie `livraison` : frais d'agence
+ *    aller / retour (inter-wilayas).
+ *
+ * Le payeur découle de la durée (< 10 j : client ; >= 10 j : propriétaire),
+ * mais le montant est TOUJOURS acquis à CAR SALAM.
+ */
+export const reservationDeliveryFees = (
+  reservation: ReservationDetails,
+  thresholdDays?: number,
+): DeliveryFeeSplit =>
+  splitDeliveryFees(
+    Number(reservation.deliveryFee) || 0,
+    reservationDeliveryTotal(reservation.additionalServices),
+    Number(reservation.totalDays) || 0,
+    thresholdDays,
+  );
+
+/**
+ * Base de commission d'une location = total facturé − frais de livraison payés
+ * par le client. Les frais revenant intégralement à l'agence, les inclure
+ * reviendrait à en reverser une part au propriétaire.
+ */
+export const commissionBase = (
+  reservation: ReservationDetails,
+  thresholdDays?: number,
+): number =>
+  Math.max(
+    0,
+    (Number(reservation.totalPrice) || 0) - reservationDeliveryFees(reservation, thresholdDays).clientPaid,
+  );
 
 /** Commission théorique d'une location selon le barème actuel du propriétaire. */
 export const estimateCommission = (
@@ -25,7 +67,8 @@ export const estimateCommission = (
 ): number => {
   const value = owner.commissionValue || 0;
   if (owner.commissionType === 'percentage') {
-    const total = Number(reservation.totalPrice) || 0;
+    // Base hors frais de livraison : ceux-ci reviennent à 100 % à CAR SALAM.
+    const total = commissionBase(reservation);
     return Math.round((total * value) / 100 * 100) / 100;
   }
   if (owner.commissionType === 'per_day') {
@@ -63,7 +106,11 @@ export const reservationCommission = (
 
 /** Frais de livraison à la charge du propriétaire (locations >= 10 jours). */
 export const ownerDeliveryFee = (reservation: ReservationDetails): number =>
-  reservation.deliveryFeePayer === 'owner' ? Number(reservation.deliveryFee) || 0 : 0;
+  reservationDeliveryFees(reservation).ownerPaid;
+
+/** Frais de livraison facturés au client (locations < 10 jours) — acquis à l'agence. */
+export const clientDeliveryFee = (reservation: ReservationDetails): number =>
+  reservationDeliveryFees(reservation).clientPaid;
 
 export interface ConsignmentSummary {
   /** Locations terminées (celles qui génèrent les montants figés). */
@@ -74,6 +121,10 @@ export interface ConsignmentSummary {
   commissionEarned: number;
   /** Frais de livraison pris en charge par le propriétaire (terminées). */
   ownerDeliveryFees: number;
+  /** Frais de livraison facturés au client (terminées) — acquis à l'agence. */
+  clientDeliveryFees: number;
+  /** TOUS les frais de livraison / restitution (terminées) — 100 % CAR SALAM. */
+  deliveryFeesCompleted: number;
   /** À reverser au propriétaire = gross − commission − livraison propriétaire. */
   ownerPayout: number;
   /** Locations en cours / confirmées / en attente (non annulées, non terminées). */
@@ -93,6 +144,10 @@ export interface ConsignmentSummary {
   commissionTotal: number;
   /** Frais de livraison propriétaire sur toutes les locations non annulées. */
   ownerDeliveryFeesAll: number;
+  /** Frais de livraison facturés au client sur toutes les locations non annulées. */
+  clientDeliveryFeesAll: number;
+  /** TOUS les frais de livraison / restitution de la période — 100 % CAR SALAM. */
+  deliveryFeesAll: number;
   /** Gain total agence sur la période = commission + livraison propriétaire. */
   agencyGainTotal: number;
   /** À reverser au propriétaire sur la période = grossAll − commission − livraison. */
@@ -110,29 +165,38 @@ export const computeConsignmentSummary = (
   const grossCompleted = completed.reduce((s, r) => s + (Number(r.totalPrice) || 0), 0);
   const commissionEarned = completed.reduce((s, r) => s + reservationCommission(r, owner), 0);
   const ownerDeliveryFees = completed.reduce((s, r) => s + ownerDeliveryFee(r), 0);
+  const clientDeliveryFees = completed.reduce((s, r) => s + clientDeliveryFee(r), 0);
   const commissionPending = pending.reduce((s, r) => s + estimateCommission(r, owner), 0);
 
   // Totaux « période » : mêmes formules, mais sur TOUTES les locations non
   // annulées (terminées + en cours), sans attendre la clôture.
   const grossPending = pending.reduce((s, r) => s + (Number(r.totalPrice) || 0), 0);
   const ownerDeliveryPending = pending.reduce((s, r) => s + ownerDeliveryFee(r), 0);
+  const clientDeliveryPending = pending.reduce((s, r) => s + clientDeliveryFee(r), 0);
   const grossAll = grossCompleted + grossPending;
   const commissionTotal = commissionEarned + commissionPending;
   const ownerDeliveryFeesAll = ownerDeliveryFees + ownerDeliveryPending;
+  const clientDeliveryFeesAll = clientDeliveryFees + clientDeliveryPending;
 
   return {
     completedCount: completed.length,
     grossCompleted,
     commissionEarned,
     ownerDeliveryFees,
-    ownerPayout: grossCompleted - commissionEarned - ownerDeliveryFees,
+    clientDeliveryFees,
+    deliveryFeesCompleted: ownerDeliveryFees + clientDeliveryFees,
+    // Les frais facturés au client ne sont jamais la propriété du propriétaire :
+    // ils sortent de son reversement comme ceux qu'il prend à sa charge.
+    ownerPayout: grossCompleted - commissionEarned - ownerDeliveryFees - clientDeliveryFees,
     pendingCount: pending.length,
     commissionPending,
-    agencyGain: commissionEarned + ownerDeliveryFees,
+    agencyGain: commissionEarned + ownerDeliveryFees + clientDeliveryFees,
     grossAll,
     commissionTotal,
     ownerDeliveryFeesAll,
-    agencyGainTotal: commissionTotal + ownerDeliveryFeesAll,
-    ownerPayoutTotal: grossAll - commissionTotal - ownerDeliveryFeesAll,
+    clientDeliveryFeesAll,
+    deliveryFeesAll: ownerDeliveryFeesAll + clientDeliveryFeesAll,
+    agencyGainTotal: commissionTotal + ownerDeliveryFeesAll + clientDeliveryFeesAll,
+    ownerPayoutTotal: grossAll - commissionTotal - ownerDeliveryFeesAll - clientDeliveryFeesAll,
   };
 };

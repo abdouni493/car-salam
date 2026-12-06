@@ -303,9 +303,9 @@ const CarBlock: React.FC<{
                       />
                       <CalcRow
                         sign="−"
-                        label={T('Livraison propriétaire (≥ 10 j)', 'التوصيل على المالك (≥ 10 أيام)', lang)}
-                        amount={g.consignment.ownerDeliveryFees}
-                        share={pct(g.consignment.ownerDeliveryFees, g.consignment.grossCompleted)}
+                        label={T('Frais de livraison / restitution (100 % CAR SALAM)', 'رسوم التوصيل/الإرجاع (100٪ CAR SALAM)', lang)}
+                        amount={g.consignment.deliveryFeesCompleted}
+                        share={pct(g.consignment.deliveryFeesCompleted, g.consignment.grossCompleted)}
                         tone="amber"
                       />
                       <CalcRow
@@ -326,7 +326,7 @@ const CarBlock: React.FC<{
                       <CalcRow
                         sign="="
                         label={T('Bénéfice net agence', 'صافي ربح الوكالة', lang)}
-                        formula={`${fmt(g.consignment.commissionEarned)} + ${fmt(g.consignment.ownerDeliveryFees)} − ${fmt(g.expenses)}`}
+                        formula={`${fmt(g.consignment.commissionEarned)} + ${fmt(g.consignment.deliveryFeesCompleted)} − ${fmt(g.expenses)}`}
                         amount={g.netBenefit}
                         share={g.margin}
                         tone={g.netBenefit >= 0 ? 'indigo' : 'rose'}
@@ -374,7 +374,7 @@ const CarBlock: React.FC<{
                     <SplitBar
                       segments={[
                         { value: g.consignment.commissionEarned, label: T('Commission', 'العمولة', lang), cls: 'bg-amber-500' },
-                        { value: g.consignment.ownerDeliveryFees, label: T('Livraison', 'التوصيل', lang), cls: 'bg-amber-300' },
+                        { value: g.consignment.deliveryFeesCompleted, label: T('Livraison', 'التوصيل', lang), cls: 'bg-amber-300' },
                         { value: g.ownerPayout, label: T('Propriétaire', 'المالك', lang), cls: 'bg-slate-400' },
                       ]}
                     />
@@ -523,7 +523,8 @@ const CarBlock: React.FC<{
                                         dir="ltr"
                                       >
                                         {fmt(cb.base)} × {scaleLabel} → {fmt(cb.commission)} DZD
-                                        {cb.ownerDelivery > 0 && ` (+ ${fmt(cb.ownerDelivery)} ${T('livraison', 'توصيل', lang)})`}
+                                        {cb.ownerDelivery + cb.clientDelivery > 0
+                                          && ` (+ ${fmt(cb.ownerDelivery + cb.clientDelivery)} ${T('livraison', 'توصيل', lang)})`}
                                       </p>
                                       <div className="grid grid-cols-2 gap-1.5">
                                         <div className="rounded-lg bg-amber-50 p-2 ring-1 ring-amber-200">
@@ -882,7 +883,7 @@ const ReportsPage: React.FC<{ lang: Language }> = ({ lang }) => {
   const agencyRevenueGlobal = fleet.agencyRevenue;
   const netBenefitGlobal = agencyRevenueGlobal - totalExpGlobal;
   const marginGlobal = pct(netBenefitGlobal, agencyRevenueGlobal);
-  const commissionAgencyTotal = fleet.commissionEarned + fleet.ownerDeliveryFees;
+  const commissionAgencyTotal = fleet.commissionEarned + fleet.deliveryFees;
   const consignmentExpenses = consignmentRows.reduce((s, r) => s + r.gains.expenses, 0);
 
   const fieldCls =
@@ -1192,9 +1193,9 @@ const ReportsPage: React.FC<{ lang: Language }> = ({ lang }) => {
                       />
                       <CalcRow
                         sign="−"
-                        label={T('Livraison à charge des propriétaires (≥ 10 j)', 'التوصيل على حساب الملاك (≥ 10 أيام)', lang)}
-                        amount={fleet.ownerDeliveryFees}
-                        share={pct(fleet.ownerDeliveryFees, fleet.consignmentGross)}
+                        label={T('Frais de livraison / restitution (100 % CAR SALAM)', 'رسوم التوصيل/الإرجاع (100٪ CAR SALAM)', lang)}
+                        amount={fleet.deliveryFees}
+                        share={pct(fleet.deliveryFees, fleet.consignmentGross)}
                         tone="amber"
                       />
                       <CalcRow
@@ -1219,7 +1220,7 @@ const ReportsPage: React.FC<{ lang: Language }> = ({ lang }) => {
                       <SplitBar
                         segments={[
                           { value: fleet.commissionEarned, label: T('Commission', 'العمولة', lang), cls: 'bg-amber-500' },
-                          { value: fleet.ownerDeliveryFees, label: T('Livraison', 'التوصيل', lang), cls: 'bg-amber-300' },
+                          { value: fleet.deliveryFees, label: T('Livraison', 'التوصيل', lang), cls: 'bg-amber-300' },
                           { value: fleet.ownerPayout, label: T('Propriétaires', 'الملاك', lang), cls: 'bg-slate-400' },
                         ]}
                       />
@@ -1331,7 +1332,7 @@ const ReportsPage: React.FC<{ lang: Language }> = ({ lang }) => {
                                   <PctChip value={gains.effectiveCommissionRate} tone="amber" />
                                 </td>
                                 <td className="whitespace-nowrap px-3 py-2.5 text-right font-extrabold tabular-nums text-amber-700">
-                                  +{fmt(c.ownerDeliveryFees)}
+                                  +{fmt(c.deliveryFeesCompleted)}
                                 </td>
                                 <td className="whitespace-nowrap px-3 py-2.5 text-right font-extrabold tabular-nums text-slate-700">
                                   {fmt(gains.ownerPayout)}
@@ -1372,7 +1373,7 @@ const ReportsPage: React.FC<{ lang: Language }> = ({ lang }) => {
                               {fmtPct(pct(fleet.commissionEarned, fleet.consignmentGross))}
                             </td>
                             <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">
-                              +{fmt(fleet.ownerDeliveryFees)}
+                              +{fmt(fleet.deliveryFees)}
                             </td>
                             <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">
                               {fmt(fleet.ownerPayout)}

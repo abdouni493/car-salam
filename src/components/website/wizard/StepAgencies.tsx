@@ -14,7 +14,7 @@ export const StepAgencies: React.FC = () => {
     departureAgency, setDepartureAgency,
     differentReturnAgency, setDifferentReturnAgency,
     returnAgency, setReturnAgency,
-    delivery, deliveryTotal, money,
+    delivery, deliveryTotal, ownerPaysDelivery, money,
   } = useWizard();
 
   const departureAgencyName = agencies.find(a => a.id === departureAgency)?.name;
@@ -130,7 +130,9 @@ export const StepAgencies: React.FC = () => {
               <span>{money(deliveryTotal)}</span>
             </div>
             <p className="px-4 text-xs text-vel-muted">
-              {{ fr: 'Ces frais sont ajoutés au total de votre réservation.', ar: 'تُضاف هذه الرسوم إلى مجموع حجزك.' }[lang]}
+              {ownerPaysDelivery
+                ? { fr: 'Location de 10 jours ou plus : ces frais ne vous sont pas facturés.', ar: 'كراء 10 أيام أو أكثر: لا تُفوتر عليك هذه الرسوم.' }[lang]
+                : { fr: 'Ces frais sont ajoutés au total de votre réservation.', ar: 'تُضاف هذه الرسوم إلى مجموع حجزك.' }[lang]}
             </p>
           </div>
         </SectionCard>

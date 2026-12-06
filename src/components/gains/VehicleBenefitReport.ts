@@ -1,6 +1,7 @@
 import { Car, Language, ReservationDetails, VehicleExpense } from '../../types';
 import { VehicleGains, calcPaid, commissionBreakdown, computeConsignmentSplit } from '../../utils/gainsMath';
 import { expenseTypeLabel, expenseDetailFields, summarizeExpensesByType } from '../../utils/expenseDetails';
+import { reservationDeliveryFees } from '../../utils/consignmentMath';
 
 /**
  * RAPPORT « BÉNÉFICES PAR VÉHICULE » — document imprimable / PDF.
@@ -210,10 +211,15 @@ export const generateVehicleBenefitReportHTML = ({
         money(assurancePerDay * days),
       ]);
     }
-    if (Number(r.deliveryFee) > 0) {
+    const resDelivery = reservationDeliveryFees(r);
+    if (resDelivery.total > 0) {
       priceLines.push([
-        `${T('Livraison', 'التوصيل', lang)} (${r.deliveryFeePayer === 'owner' ? T('à charge du propriétaire', 'على حساب المالك', lang) : T('à charge du client', 'على حساب العميل', lang)})`,
-        money(Number(r.deliveryFee)),
+        `${T('Frais de livraison / restitution', 'رسوم التوصيل/الإرجاع', lang)} (${
+          resDelivery.payer === 'owner'
+            ? T('à charge du propriétaire', 'على حساب المالك', lang)
+            : T('payés par le client', 'يدفعها العميل', lang)
+        } · ${T('100 % CAR SALAM', '100٪ CAR SALAM', lang)})`,
+        money(resDelivery.total),
       ]);
     }
     if (Number(r.longDurationFee) > 0) priceLines.push([T('Supplément longue durée', 'رسوم المدة الطويلة', lang), money(Number(r.longDurationFee))]);
@@ -355,6 +361,12 @@ export const generateVehicleBenefitReportHTML = ({
           sub: `${pctTxt(split.gross > 0 ? (split.commission / split.gross) * 100 : 0)} ${T('du chiffre d’affaires', 'من رقم الأعمال', lang)}`,
           amount: split.commission,
         },
+        ...(split.clientDelivery > 0 ? [{
+          sign: '+', tone: 'accent',
+          label: T('Frais supplémentaires — livraison / restitution (payés par le client)', 'رسوم إضافية — التوصيل/الإرجاع (يدفعها العميل)', lang),
+          sub: T('conservés intégralement par CAR SALAM', 'تبقى بالكامل من حق CAR SALAM', lang),
+          amount: split.clientDelivery,
+        } as CalcLine] : []),
         ...(split.ownerDelivery > 0 ? [{
           sign: '+', tone: 'accent',
           label: T('Livraison à charge du propriétaire', 'التوصيل على حساب المالك', lang),
@@ -468,7 +480,16 @@ export const generateVehicleBenefitReportHTML = ({
 
   // La livraison à charge du propriétaire est désormais fusionnée dans le forfait
   // longue durée (plus de ligne « livraison » séparée pour éviter le double comptage).
-  const deliveryNote = '';
+  // Les frais de livraison / restitution reviennent à 100 % à CAR SALAM : ceux
+  // payés par le client (< 10 j) comme ceux pris en charge par le propriétaire
+  // (>= 10 j, fusionnés dans le forfait longue durée pour éviter un double
+  // comptage). Ils n'entrent jamais dans la base de commission.
+  const deliveryNote = split && split.clientDelivery > 0
+    ? `<div class="note">${T(
+        `Frais de livraison et de restitution : ${fmt(split.clientDelivery)} DA facturés aux clients sur la période, conservés intégralement par CAR SALAM (hors base de commission).`,
+        `رسوم التوصيل والإرجاع: ${fmt(split.clientDelivery)} دج مفوترة على العملاء خلال الفترة، تبقى بالكامل من حق CAR SALAM (خارج أساس العمولة).`,
+        lang)}</div>`
+    : '';
 
   const pendingNote = isConsignment && c!.pendingCount > 0
     ? ' ' + T(
@@ -804,7 +825,7 @@ export const generateVehicleBenefitReportHTML = ({
   <div class="note">
     <strong>${T('Récapitulatif du règlement', 'ملخص التسوية', lang)} :</strong>
     ${T(
-      `Sur ${fmt(split!.gross)} DA de locations pour ce véhicule, la part de l'agence s'élève à ${fmt(split!.agencyPart)} DA (commission${split!.ownerDelivery > 0 ? ' + livraison à charge du propriétaire' : ''}${split!.longFee > 0 ? ' + frais longue durée' : ''}), sans aucune dépense déduite. La part brute du propriétaire est de ${fmt(split!.ownerGross)} DA${split!.longFee > 0 ? `, moins ${fmt(split!.longFee)} DA de frais longue durée` : ''} et ${fmt(split!.expenses)} DA de dépenses du véhicule à sa charge : il reste ${fmt(split!.ownerNet)} DA net à reverser au propriétaire.`,
+      `Sur ${fmt(split!.gross)} DA de locations pour ce véhicule, la part de l'agence s'élève à ${fmt(split!.agencyPart)} DA (commission${split!.clientDelivery > 0 ? ' + frais de livraison payés par le client' : ''}${split!.ownerDelivery > 0 ? ' + livraison à charge du propriétaire' : ''}${split!.longFee > 0 ? ' + frais longue durée' : ''}), sans aucune dépense déduite. La part brute du propriétaire est de ${fmt(split!.ownerGross)} DA${split!.longFee > 0 ? `, moins ${fmt(split!.longFee)} DA de frais longue durée` : ''} et ${fmt(split!.expenses)} DA de dépenses du véhicule à sa charge : il reste ${fmt(split!.ownerNet)} DA net à reverser au propriétaire.`,
       `من أصل ${fmt(split!.gross)} دج من إيجارات هذه المركبة، تبلغ حصة الوكالة ${fmt(split!.agencyPart)} دج دون خصم أي مصاريف. حصة المالك الإجمالية ${fmt(split!.ownerGross)} دج${split!.longFee > 0 ? `، ناقص ${fmt(split!.longFee)} دج رسوم مدة طويلة` : ''} و${fmt(split!.expenses)} دج من مصاريف المركبة على حسابه: يبقى ${fmt(split!.ownerNet)} دج صافيًا مستحقًا للمالك.`,
       lang)}
   </div>` : ''}

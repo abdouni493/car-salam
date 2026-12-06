@@ -6,6 +6,7 @@ import { Currency, carEurRate, dzdToEur, formatMoney } from '../../../utils/curr
 import { computeRentalBasePrice, RentalPriceBreakdown, RentalUnitPrices } from '../../../utils/rentalPricing';
 import { fromYmd } from './wizardUi';
 import { AgencyDeliverySelection, defaultDeliveryForAgencies, deliverySelectionTotal, deliverySelectionToServices } from '../../../utils/agencyDelivery';
+import { getDeliveryFeePayer } from '../../../utils/deliveryFee';
 
 // ═══ Modèle d'état du wizard de réservation (source unique de vérité) ═══
 // Tout l'état vit ici : naviguer entre les étapes ne perd jamais les saisies.
@@ -152,6 +153,10 @@ interface WizardContextValue {
   /** Frais de livraison des agences choisies (aller = départ, retour = retour). */
   delivery: AgencyDeliverySelection;
   deliveryTotal: number;
+  /** Frais de livraison réellement facturés au client (0 à partir de 10 jours). */
+  clientDeliveryTotal: number;
+  /** `true` quand les frais sont pris en charge par le propriétaire (>= 10 jours). */
+  ownerPaysDelivery: boolean;
   total: number;
 
   // Devise de règlement choisie par le client à l'étape finale
@@ -485,7 +490,13 @@ export const ReservationWizardProvider: React.FC<ProviderProps> = ({
     [agencies, departureAgency, differentReturnAgency, returnAgency],
   );
   const deliveryTotal = deliverySelectionTotal(delivery);
-  const total = Math.max(0, subtotal - promoDiscount) + deliveryTotal;
+  // RÈGLE CAR SALAM : les frais de livraison / restitution sont facturés au
+  // client pour une location de MOINS de 10 jours ; à partir de 10 jours ils
+  // sont pris en charge par le propriétaire du véhicule et ne sont donc pas
+  // ajoutés au total du client. Ils restent intégralement acquis à l'agence.
+  const ownerPaysDelivery = getDeliveryFeePayer(days) === 'owner';
+  const clientDeliveryTotal = ownerPaysDelivery ? 0 : deliveryTotal;
+  const total = Math.max(0, subtotal - promoDiscount) + clientDeliveryTotal;
 
   // ─── Devise de règlement ────────────────────────────────────────────────────
   // Le taux vient des tarifs de la voiture : afficher un total euro calculé à un
@@ -624,7 +635,8 @@ export const ReservationWizardProvider: React.FC<ProviderProps> = ({
     notes, setNotes,
     promoInput, setPromoInput, promoStatus, promoDiscountPct, verifyPromo, clearPromo,
     days, promo, unitPrices, breakdown, priceForDays,
-    basePrice, discount, servicesTotal, assuranceTotal, promoDiscount, delivery, deliveryTotal, total,
+    basePrice, discount, servicesTotal, assuranceTotal, promoDiscount, delivery, deliveryTotal,
+    clientDeliveryTotal, ownerPaysDelivery, total,
     paymentCurrency, setPaymentCurrency, eurRate, totalEur, money,
     isSubmitting, submitError, submitted, submit,
   };

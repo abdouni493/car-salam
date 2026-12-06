@@ -18,7 +18,7 @@ export const StepRecap: React.FC = () => {
     agencies, departureAgency, returnAgency, differentReturnAgency,
     personal, selectedServices, notes, setNotes,
     days, promo, basePrice, discount, servicesTotal, total, breakdown, unitPrices,
-    delivery, deliveryTotal,
+    delivery, deliveryTotal, ownerPaysDelivery,
     paymentCurrency, setPaymentCurrency, eurRate, money,
     promoInput, setPromoInput, promoStatus, promoDiscountPct, promoDiscount, verifyPromo, clearPromo,
     goToStep, prev, isSubmitting, submitError, submit, isUnderage, clientAge,
@@ -219,8 +219,15 @@ export const StepRecap: React.FC = () => {
               style={{ background: 'rgba(14, 165, 233, 0.06)', border: '1px solid rgba(14, 165, 233, 0.25)' }}>
               <div className="flex justify-between items-center">
                 <span className="text-vel-slate font-bold">🚚 {{ fr: 'Frais de livraison', ar: 'رسوم التوصيل' }[lang]}</span>
-                <span className="font-bold text-vel-ink">{money(deliveryTotal)}</span>
+                <span className={`font-bold ${ownerPaysDelivery ? 'line-through text-vel-muted' : 'text-vel-ink'}`}>
+                  {money(deliveryTotal)}
+                </span>
               </div>
+              {ownerPaysDelivery && (
+                <p className="text-xs font-bold" style={{ color: '#047857' }}>
+                  {{ fr: 'Location de 10 jours ou plus : offerts, non facturés.', ar: 'كراء 10 أيام أو أكثر: مجانية وغير مفوترة.' }[lang]}
+                </p>
+              )}
               {(['aller', 'retour'] as const).filter(leg => delivery[leg].enabled).map(leg => (
                 <div key={leg} className="flex justify-between gap-4 text-xs text-vel-muted">
                   <span>

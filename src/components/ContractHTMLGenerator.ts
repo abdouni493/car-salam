@@ -1,5 +1,6 @@
 import { ReservationDetails } from '../types';
 import { getReservationDeliveryLines, deliveryLegLabel } from '../utils/agencyDelivery';
+import { getDeliveryFeePayer } from '../utils/deliveryFee';
 
 /**
  * Force a phone number to render strictly left-to-right, even inside an RTL (Arabic)
@@ -81,7 +82,11 @@ export const generateContractHTML = (
 
   // Frais de livraison : montant + payeur (déduit du seuil de durée par la DB).
   const deliveryFeeDzd = Number(reservation?.deliveryFee) || 0;
-  const deliveryPaidByOwner = reservation?.deliveryFeePayer === 'owner';
+  // RÈGLE CAR SALAM : à partir de 10 jours de location, les frais de livraison
+  // et de restitution ne sont pas facturés au client (ils sont pris en charge
+  // par le propriétaire du véhicule). En dessous, ils lui sont facturés.
+  const deliveryPaidByOwner = reservation?.deliveryFeePayer === 'owner'
+    || getDeliveryFeePayer(Number(reservation?.totalDays) || 0) === 'owner';
   const deliveryFeeText = showDeliveryFees && deliveryFeeDzd > 0
     ? `${ltr(Math.round(deliveryFeeDzd).toLocaleString('fr-FR'))} DA — ${
         deliveryPaidByOwner ? labels.deliveryByOwner : labels.deliveryByClient
@@ -91,10 +96,11 @@ export const generateContractHTML = (
   const agencyDeliveryLines = showDeliveryFees
     ? getReservationDeliveryLines(reservation?.additionalServices)
     : [];
+  const agencyDeliveryPayerLabel = deliveryPaidByOwner ? labels.deliveryByOwner : labels.deliveryByClient;
   const agencyDeliveryCells = agencyDeliveryLines.map(l => `
             <div class="meta-cell">
               <span class="meta-label">🚚 ${deliveryLegLabel(l.leg, templateLang)}</span>
-              <span class="meta-value">${ltr(Math.round(l.amount).toLocaleString('fr-FR'))} DA</span>
+              <span class="meta-value">${ltr(Math.round(l.amount).toLocaleString('fr-FR'))} DA — ${agencyDeliveryPayerLabel}</span>
             </div>`).join('');
 
   const termsList = isFrench
