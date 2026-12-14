@@ -5,8 +5,11 @@ import { getCurrentSpecialOfferForCar } from '../../../utils/specialOffers';
 import { Currency, carEurRate, dzdToEur, formatMoney } from '../../../utils/currency';
 import { computeRentalBasePrice, RentalPriceBreakdown, RentalUnitPrices } from '../../../utils/rentalPricing';
 import { fromYmd } from './wizardUi';
-import { AgencyDeliverySelection, defaultDeliveryForAgencies, deliverySelectionTotal, deliverySelectionToServices } from '../../../utils/agencyDelivery';
-import { getDeliveryFeePayer } from '../../../utils/deliveryFee';
+import { AgencyDeliverySelection, defaultDeliveryForAgencies, deliverySelectionTotal, deliverySelectionToServices, airportMarkerService } from '../../../utils/agencyDelivery';
+import {
+  getDeliveryFeePayer, getDestinationFeePayer, airportDestination, airportLabel,
+  AIRPORT_DELIVERY_FEE_DZD, ALGER_AIRPORT_ID,
+} from '../../../utils/deliveryFee';
 
 // ═══ Modèle d'état du wizard de réservation (source unique de vérité) ═══
 // Tout l'état vit ici : naviguer entre les étapes ne perd jamais les saisies.
@@ -155,8 +158,18 @@ interface WizardContextValue {
   deliveryTotal: number;
   /** Frais de livraison réellement facturés au client (0 à partir de 10 jours). */
   clientDeliveryTotal: number;
-  /** `true` quand les frais sont pris en charge par le propriétaire (>= 10 jours). */
+  /** `true` quand les frais d'agence sont pris en charge par le propriétaire (>= 10 jours). */
   ownerPaysDelivery: boolean;
+  // ── Livraison à l'aéroport ────────────────────────────────────────────────
+  /** Aéroport choisi, `null` quand le client ne veut pas de livraison aéroport. */
+  airportId: string | null;
+  setAirportId: (id: string | null) => void;
+  /** Montant des frais d'aéroport (0 si l'option n'est pas retenue). */
+  airportFee: number;
+  /** Part des frais d'aéroport facturée au client (0 si le propriétaire paie). */
+  clientAirportFee: number;
+  /** `true` quand les frais d'aéroport sont à la charge du propriétaire. */
+  ownerPaysAirport: boolean;
   total: number;
 
   // Devise de règlement choisie par le client à l'étape finale
@@ -490,13 +503,23 @@ export const ReservationWizardProvider: React.FC<ProviderProps> = ({
     [agencies, departureAgency, differentReturnAgency, returnAgency],
   );
   const deliveryTotal = deliverySelectionTotal(delivery);
+
+  // ── Livraison à l'aéroport ──────────────────────────────────────────────────
+  // Le LIEU décide du payeur : aéroport d'Alger → règle des 10 jours ; tout
+  // autre aéroport → propriétaire du véhicule, quelle que soit la durée. Les
+  // frais restent dans tous les cas acquis à CAR SALAM.
+  const [airportId, setAirportId] = useState<string | null>(null);
+  const airportFee = airportId ? AIRPORT_DELIVERY_FEE_DZD : 0;
+  const ownerPaysAirport = !!airportId
+    && getDestinationFeePayer(airportDestination(airportId), days) === 'owner';
+  const clientAirportFee = ownerPaysAirport ? 0 : airportFee;
   // RÈGLE CAR SALAM : les frais de livraison / restitution sont facturés au
   // client pour une location de MOINS de 10 jours ; à partir de 10 jours ils
   // sont pris en charge par le propriétaire du véhicule et ne sont donc pas
   // ajoutés au total du client. Ils restent intégralement acquis à l'agence.
   const ownerPaysDelivery = getDeliveryFeePayer(days) === 'owner';
   const clientDeliveryTotal = ownerPaysDelivery ? 0 : deliveryTotal;
-  const total = Math.max(0, subtotal - promoDiscount) + clientDeliveryTotal;
+  const total = Math.max(0, subtotal - promoDiscount) + clientDeliveryTotal + clientAirportFee;
 
   // ─── Devise de règlement ────────────────────────────────────────────────────
   // Le taux vient des tarifs de la voiture : afficher un total euro calculé à un
@@ -603,6 +626,9 @@ export const ReservationWizardProvider: React.FC<ProviderProps> = ({
         })),
         // Frais de livraison d'agence : mêmes lignes que celles du planificateur.
         ...deliverySelectionToServices(delivery),
+        // Livraison aéroport : lieu + montant. La RPC du site n'écrit pas
+        // `reservations.delivery_fee`, le montant voyage donc sur cette ligne.
+        ...(airportId ? [airportMarkerService(airportId, airportLabel(airportId, 'fr'), airportFee)] : []),
       ];
 
       await DatabaseService.createWebsiteReservation({
@@ -637,6 +663,7 @@ export const ReservationWizardProvider: React.FC<ProviderProps> = ({
     days, promo, unitPrices, breakdown, priceForDays,
     basePrice, discount, servicesTotal, assuranceTotal, promoDiscount, delivery, deliveryTotal,
     clientDeliveryTotal, ownerPaysDelivery, total,
+    airportId, setAirportId, airportFee, clientAirportFee, ownerPaysAirport,
     paymentCurrency, setPaymentCurrency, eurRate, totalEur, money,
     isSubmitting, submitError, submitted, submit,
   };

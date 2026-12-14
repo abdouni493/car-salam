@@ -1,6 +1,7 @@
 import { supabase } from '../supabase';
 import { ReservationDetails, VehicleInspection, Payment, ProtectionAssurance } from '../types';
 import { eurOrUndefined } from '../utils/currency';
+import { getReservationAirportId } from '../utils/agencyDelivery';
 
 /**
  * Une réservation dont le véhicule ou le client a été supprimé arrive avec une
@@ -488,6 +489,9 @@ export class ReservationsService {
       additionalFees: res.additional_fees || 0,
       deliveryFee: Number(res.delivery_fee || 0),
       deliveryFeePayer: res.delivery_fee_payer || undefined,
+      // Aéroport de livraison, mémorisé dans les lignes de services. Le payeur
+      // réel en découle (Alger → règle des 10 jours ; ailleurs → propriétaire).
+      deliveryAirportId: getReservationAirportId(res.reservation_services) || undefined,
       longDurationFee: Number(res.long_duration_fee || 0),
       commissionAmount: res.commission_amount != null ? Number(res.commission_amount) : undefined,
       status: res.status,
@@ -719,6 +723,7 @@ export class ReservationsService {
       additionalFees: data.additional_fees || 0,
       deliveryFee: Number(data.delivery_fee || 0),
       deliveryFeePayer: data.delivery_fee_payer || undefined,
+      deliveryAirportId: getReservationAirportId(data.reservation_services) || undefined,
       longDurationFee: Number(data.long_duration_fee || 0),
       commissionAmount: data.commission_amount != null ? Number(data.commission_amount) : undefined,
       tvaApplied: data.tva_applied || false,

@@ -1,5 +1,5 @@
 import { ReservationDetails, CarOwnerInfo, CommissionType } from '../types';
-import { reservationDeliveryTotal } from './agencyDelivery';
+import { reservationDeliveryTotal, getReservationAirportId, getReservationAirportFee } from './agencyDelivery';
 import { splitDeliveryFees, DeliveryFeeSplit } from './deliveryFee';
 
 /** Coerce une valeur brute de la DB vers un `CommissionType` connu. */
@@ -13,8 +13,8 @@ export const normalizeCommissionType = (raw: any): CommissionType =>
  *  - trigger `snapshot_reservation_commission` : à la clôture d'une location,
  *    commission = total_price × valeur/100 (percentage) ou montant fixe (amount),
  *    figée dans `reservations.commission_amount` ;
- *  - RÈGLE CAR SALAM : les frais de livraison / restitution (Alger comme
- *    inter-wilayas) reviennent à 100 % à l'agence. Ils sont donc RETIRÉS de la
+ *  - RÈGLE CAR SALAM : les frais de livraison / restitution (aéroport d'Alger,
+ *    autres aéroports, inter-wilayas) reviennent à 100 % à l'agence. Ils sont donc RETIRÉS de la
  *    base de commission : le propriétaire ne touche aucune part des frais, que
  *    ce soit le client (< 10 jours) ou lui-même (>= 10 jours) qui les règle.
  *  - vue `consignment_earnings` :
@@ -28,22 +28,26 @@ export const normalizeCommissionType = (raw: any): CommissionType =>
  * Frais de livraison / restitution d'une location, et qui les règle.
  *
  * Deux sources s'additionnent :
- *  - `reservation.deliveryFee` : option « livraison Alger / aéroport » ;
+ *  - `reservation.deliveryFee` et la ligne « aéroport » du site public :
+ *    option « livraison à l'aéroport » ;
  *  - les lignes de services de catégorie `livraison` : frais d'agence
  *    aller / retour (inter-wilayas).
  *
- * Le payeur découle de la durée (< 10 j : client ; >= 10 j : propriétaire),
- * mais le montant est TOUJOURS acquis à CAR SALAM.
+ * Le payeur dépend du LIEU : aéroport d'Alger et livraison d'agence suivent la
+ * règle des 10 jours (< 10 j : client ; >= 10 j : propriétaire) ; tout autre
+ * aéroport est TOUJOURS à la charge du propriétaire. Le montant, lui, est dans
+ * tous les cas acquis à CAR SALAM.
  */
 export const reservationDeliveryFees = (
   reservation: ReservationDetails,
   thresholdDays?: number,
 ): DeliveryFeeSplit =>
   splitDeliveryFees(
-    Number(reservation.deliveryFee) || 0,
+    (Number(reservation.deliveryFee) || 0) + getReservationAirportFee(reservation.additionalServices),
     reservationDeliveryTotal(reservation.additionalServices),
     Number(reservation.totalDays) || 0,
     thresholdDays,
+    getReservationAirportId(reservation.additionalServices),
   );
 
 /**

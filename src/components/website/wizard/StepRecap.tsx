@@ -5,6 +5,7 @@ import { useWizard } from './WizardContext';
 import { SectionCard, SectionTitle, FieldLabel, inputClass, inputStyle, focusInput, blurInput, C, fromYmd } from './wizardUi';
 import { Currency, formatMoney } from '../../../utils/currency';
 import { describeRentalBreakdown } from '../../../utils/rentalPricing';
+import { airportLabel } from '../../../utils/deliveryFee';
 
 /**
  * Étape 5 — Récapitulatif + confirmation.
@@ -19,6 +20,7 @@ export const StepRecap: React.FC = () => {
     personal, selectedServices, notes, setNotes,
     days, promo, basePrice, discount, servicesTotal, total, breakdown, unitPrices,
     delivery, deliveryTotal, ownerPaysDelivery,
+    airportId, airportFee, ownerPaysAirport,
     paymentCurrency, setPaymentCurrency, eurRate, money,
     promoInput, setPromoInput, promoStatus, promoDiscountPct, promoDiscount, verifyPromo, clearPromo,
     goToStep, prev, isSubmitting, submitError, submit, isUnderage, clientAge,
@@ -86,6 +88,10 @@ export const StepRecap: React.FC = () => {
               { label: lang === 'fr' ? 'Lieu de retour' : 'مكان الإرجاع', value: agencyName(effectiveReturnAgency) },
               ...(delivery.aller.enabled ? [{ label: lang === 'fr' ? '🚚 Livraison aller' : '🚚 توصيل ذهاب', value: money(delivery.aller.amount) }] : []),
               ...(delivery.retour.enabled ? [{ label: lang === 'fr' ? '🚚 Livraison retour' : '🚚 توصيل إياب', value: money(delivery.retour.amount) }] : []),
+              ...(airportId ? [{
+                label: lang === 'fr' ? '🛬 Livraison aéroport' : '🛬 التوصيل إلى المطار',
+                value: `${airportLabel(airportId, lang)}${ownerPaysAirport ? '' : ` · ${money(airportFee)}`}`,
+              }] : []),
             ]
           )}
           {summaryBlock(
@@ -212,6 +218,28 @@ export const StepRecap: React.FC = () => {
               <span className="font-bold" style={{ color: C.amber }}>{money(s.price)}</span>
             </div>
           ))}
+
+          {/* Livraison aéroport : facturée au client uniquement pour l'aéroport
+              d'Alger sur une location de moins de 10 jours. */}
+          {airportId && (
+            <div className="px-4 py-3 rounded-xl text-sm space-y-1"
+              style={{ background: 'rgba(14, 165, 233, 0.06)', border: '1px solid rgba(14, 165, 233, 0.25)' }}>
+              <div className="flex justify-between items-center">
+                <span className="text-vel-slate font-bold">
+                  🛬 {{ fr: 'Livraison aéroport', ar: 'التوصيل إلى المطار' }[lang]}
+                  <span className="text-vel-muted font-semibold"> — {airportLabel(airportId, lang)}</span>
+                </span>
+                <span className={`font-bold ${ownerPaysAirport ? 'line-through text-vel-muted' : 'text-vel-ink'}`}>
+                  {money(airportFee)}
+                </span>
+              </div>
+              {ownerPaysAirport && (
+                <p className="text-xs font-bold" style={{ color: '#047857' }}>
+                  {{ fr: 'Non facturés : pris en charge par le propriétaire du véhicule.', ar: 'غير مفوترة: على عاتق مالك المركبة.' }[lang]}
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Frais de livraison des agences choisies */}
           {deliveryTotal > 0 && (

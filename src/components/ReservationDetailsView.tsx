@@ -9,6 +9,8 @@ import { formatAmount } from '../utils/format';
 import { DEFAULT_EUR_RATE, dzdToEur, formatMoney } from '../utils/currency';
 import { SignaturePad } from './SignaturePad';
 import { getReservationDeliveryLines, deliveryLegLabel, isAgencyDeliveryService } from '../utils/agencyDelivery';
+import { reservationDeliveryFees } from '../utils/consignmentMath';
+import { airportLabel } from '../utils/deliveryFee';
 
 interface ReservationDetailsViewProps {
   lang: Language;
@@ -918,23 +920,30 @@ const FinancialTab: React.FC<{ lang: Language; reservation: ReservationDetails }
             <span>{formatAmount(Math.round((reservation.protectionAssurancePrice || 0) * (reservation.totalDays || 0)))} DA</span>
           </div>
         )}
-        {(reservation.deliveryFee || 0) > 0 && (
-          <div className={`flex justify-between items-center py-2 border-b border-slate-200 ${
-            reservation.deliveryFeePayer === 'owner' ? 'text-green-700' : ''
-          }`}>
-            <span>
-              🚚 {lang === 'fr' ? 'Frais de livraison' : 'رسوم التوصيل'}
-              <span className="text-slate-400 text-sm ml-1">
-                {reservation.deliveryFeePayer === 'owner'
-                  ? (lang === 'fr' ? '(à la charge du propriétaire — non facturés)' : '(على عاتق المالك — غير مفوترة)')
-                  : (lang === 'fr' ? '(à la charge du client)' : '(على عاتق العميل)')}
+        {/* Livraison aéroport : le lieu décide du payeur (Alger → règle des
+            10 jours ; tout autre aéroport → propriétaire, toujours). */}
+        {(() => {
+          const df = reservationDeliveryFees(reservation);
+          if (df.vehicleFee <= 0) return null;
+          const byOwner = df.vehicleFeePayer === 'owner';
+          return (
+            <div className={`flex justify-between items-center py-2 border-b border-slate-200 ${byOwner ? 'text-green-700' : ''}`}>
+              <span>
+                🛬 {lang === 'fr' ? 'Livraison aéroport' : 'التوصيل إلى المطار'}
+                <span className="text-slate-400 text-sm ml-1">
+                  {airportLabel(df.airportId, lang)}
+                  {' · '}
+                  {byOwner
+                    ? (lang === 'fr' ? 'à la charge du propriétaire — non facturés' : 'على عاتق المالك — غير مفوترة')
+                    : (lang === 'fr' ? 'à la charge du client' : 'على عاتق العميل')}
+                </span>
               </span>
-            </span>
-            <span className={reservation.deliveryFeePayer === 'owner' ? 'line-through' : ''}>
-              {formatAmount(reservation.deliveryFee || 0)} DA
-            </span>
-          </div>
-        )}
+              <span className={byOwner ? 'line-through' : ''}>
+                {formatAmount(df.vehicleFee)} DA
+              </span>
+            </div>
+          );
+        })()}
         {reservation.excessMileage > 0 && (
           <div className="flex justify-between items-center py-2 border-b border-slate-200 text-red-600">
             <span>{lang === 'fr' ? 'Kilométrage excédentaire' : 'عداد الكيلومترات الزائد'}</span>

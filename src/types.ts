@@ -546,6 +546,11 @@ export interface ReservationDetails {
   /** Frais de livraison du véhicule (DA). 0 = pas de livraison. */
   deliveryFee?: number;
   /**
+   * Aéroport de livraison, lu depuis les lignes de services de la réservation
+   * (cf. utils/agencyDelivery.getReservationAirportId). Absent ⇒ Alger.
+   */
+  deliveryAirportId?: string;
+  /**
    * Qui paie la livraison. Fixé par un trigger DB à partir de `totalDays` :
    * >= 10 jours → 'owner' (propriétaire), sinon 'client'. Null si `deliveryFee` = 0.
    */
@@ -607,8 +612,18 @@ export interface ReservationWizardPricing {
   tvaApplied?: boolean;
   tvaAmount?: number;
   additionalFees?: number;
-  /** Frais de livraison (DA). Le payeur découle de la durée — cf. utils/deliveryFee. */
+  /**
+   * Frais de livraison à l'aéroport (DA). Le payeur découle du LIEU : aéroport
+   * d'Alger → règle des 10 jours ; tout autre aéroport → propriétaire du
+   * véhicule, quelle que soit la durée. Cf. utils/deliveryFee.
+   */
   deliveryFee?: number;
+  /**
+   * Aéroport de livraison retenu (`utils/deliveryFee`.DELIVERY_AIRPORTS).
+   * Absent ⇒ aéroport d'Alger, seul lieu proposé historiquement. Mémorisé sur la
+   * réservation par une ligne de service dédiée — cf. utils/agencyDelivery.
+   */
+  deliveryAirportId?: string;
   /** Supplément longue durée (DA) facturé au client — cf. utils/longDurationFee. */
   longDurationFee?: number;
   /**

@@ -1,6 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Language, ReservationDetails, ReservationWizardData, Client, Car, VehicleInspection, Payment, AdditionalService, ProtectionAssurance } from '../types';
-import { getDeliveryFeePayer, DELIVERY_OWNER_THRESHOLD_DAYS, AIRPORT_DELIVERY_FEE_DZD } from '../utils/deliveryFee';
+import {
+  getDeliveryFeePayer, getDestinationFeePayer, airportDestination, airportLabel,
+  DELIVERY_OWNER_THRESHOLD_DAYS, AIRPORT_DELIVERY_FEE_DZD, DELIVERY_AIRPORTS, ALGER_AIRPORT_ID,
+} from '../utils/deliveryFee';
 import {
   Currency, DEFAULT_EUR_RATE, carUnitPrices, formatMoney, fromDzd, toDzd,
   roundIn, safeRate, currencySymbol, impliedEurRate,
@@ -12,6 +15,7 @@ import {
   deliverySelectionTotal,
   deliverySelectionToServices,
   isAgencyDeliveryService,
+  airportMarkerService,
 } from '../utils/agencyDelivery';
 import { motion, AnimatePresence } from 'motion/react';
 import { ArrowLeft, ArrowRight, Calendar, Clock, MapPin, Car as CarIcon, User, CreditCard, CheckCircle, Plus, Search, X, Camera, Fuel, AlertTriangle, Check, Upload } from 'lucide-react';
@@ -394,9 +398,14 @@ export const CreateReservationForm: React.FC<CreateReservationFormProps> = ({ la
       // un delete/insert inutile.
       // Les frais de livraison d'agence (aller / retour) sont enregistrés comme
       // lignes de services (catégorie `livraison`) — cf. utils/agencyDelivery.
+      // L'aéroport retenu est mémorisé sur une ligne dédiée (0 DA) : c'est lui
+      // qui décide du payeur des frais à la relecture (Alger → règle des
+      // 10 jours ; ailleurs → propriétaire).
+      const airportFeeId = formData.step6?.deliveryAirportId || ALGER_AIRPORT_ID;
       const selectedServices = [
         ...(formData.step5?.additionalServices || []).filter(sv => !isAgencyDeliveryService(sv)),
         ...deliverySelectionToServices(formData.step6?.agencyDelivery),
+        ...(deliveryFee > 0 ? [airportMarkerService(airportFeeId, airportLabel(airportFeeId, 'fr'))] : []),
       ];
       if (!inspectionMode && selectedServices.length > 0) {
         await ReservationsService.updateReservationServices(reservationId, selectedServices);
@@ -3129,15 +3138,27 @@ export const Step6FinalPricing: React.FC<{
     ? Math.ceil((new Date(formData.step1.returnDate).getTime() - new Date(formData.step1.departureDate).getTime()) / (1000 * 60 * 60 * 24))
     : 0;
 
-  // Seuil (jours) à partir duquel la livraison aéroport est à la charge du
-  // propriétaire (gratuite pour le client).
+  // Seuil (jours) à partir duquel une livraison soumise à la règle de durée
+  // passe à la charge du propriétaire (gratuite pour le client).
   const deliveryThresholdDays = DELIVERY_OWNER_THRESHOLD_DAYS;
-  // L'option « Livraison Alger » est proposée pour TOUTE durée : seul le payeur
-  // change (< seuil : le client ; >= seuil : le propriétaire du véhicule). Le
-  // montant reste dans tous les cas acquis à CAR SALAM, on ne le remet donc
-  // jamais à 0 — il est simplement exclu du total facturé au client.
-  const deliveryPayer = getDeliveryFeePayer(days, deliveryThresholdDays);
-  const isOwnerPayingDelivery = days > 0 && deliveryPayer === 'owner';
+
+  // ── Aéroport de livraison ───────────────────────────────────────────────────
+  // C'est le LIEU qui décide du payeur :
+  //   • aéroport d'Alger       → règle des 10 jours (client en dessous,
+  //     propriétaire à partir du seuil) ;
+  //   • tout autre aéroport    → propriétaire, quelle que soit la durée.
+  // Le montant reste dans tous les cas acquis à CAR SALAM : il n'est jamais
+  // remis à 0, il est seulement exclu du total facturé au client.
+  const airportId: string = formData.step6?.deliveryAirportId || ALGER_AIRPORT_ID;
+  const setAirportId = (id: string) =>
+    setFormData(prev => ({ ...prev, step6: { ...prev.step6, deliveryAirportId: id } }));
+  const deliveryDestination = airportDestination(airportId);
+  /** Payeur des frais d'aéroport (lieu + durée). */
+  const airportFeePayer = getDestinationFeePayer(deliveryDestination, days, deliveryThresholdDays);
+  /** Payeur des frais d'agence aller / retour — règle des 10 jours. */
+  const agencyFeePayer = getDeliveryFeePayer(days, deliveryThresholdDays);
+  const isOwnerPayingAirport = days > 0 && airportFeePayer === 'owner';
+  const isOwnerPayingAgencyDelivery = days > 0 && agencyFeePayer === 'owner';
 
   // ── Taux de change déduit du véhicule ───────────────────────────────────────
   // Une agence qui annonce « 5 000 DA ou 35 € la journée » a implicitement convenu
@@ -3194,16 +3215,14 @@ export const Step6FinalPricing: React.FC<{
 
   const subtotal = calculatedBasePrice + servicesTotal + protectionAssuranceCost;
   const tvaAmount = roundIn(tvaEnabled ? (subtotal * tvaRate) / 100 : 0, paymentCurrency);
-  // Les frais de livraison ne sont facturés au client qu'en dessous du seuil de
-  // 10 jours ; au-delà ils sont à la charge du propriétaire du véhicule.
   const deliveryFeeAmountDzd = deliveryFee;
   const deliveryFeeAmount = fromDzd(deliveryFeeAmountDzd, paymentCurrency, rate);
-  // RÈGLE CAR SALAM : les frais de livraison / restitution (Alger comme
-  // inter-wilayas) ne sont facturés au client que pour une location de moins de
-  // 10 jours ; au-delà ils sont pris en charge par le propriétaire. Dans les
-  // deux cas, ils reviennent à 100 % à l'agence.
-  const clientDeliveryFee = isOwnerPayingDelivery ? 0 : deliveryFeeAmount;
-  const clientAgencyDeliveryAmount = isOwnerPayingDelivery ? 0 : agencyDeliveryAmount;
+  // RÈGLE CAR SALAM : les frais de livraison / restitution reviennent toujours à
+  // 100 % à l'agence ; seul le payeur change. Aéroport d'Alger et livraison
+  // d'agence : facturés au client en dessous de 10 jours, à la charge du
+  // propriétaire au-delà. Tout autre aéroport : propriétaire, toujours.
+  const clientDeliveryFee = isOwnerPayingAirport ? 0 : deliveryFeeAmount;
+  const clientAgencyDeliveryAmount = isOwnerPayingAgencyDelivery ? 0 : agencyDeliveryAmount;
   /** Total des frais de livraison + restitution de la location (devise de règlement). */
   const deliveryFeesTotalAmount = deliveryFeeAmount + agencyDeliveryAmount;
 
@@ -3752,15 +3771,17 @@ export const Step6FinalPricing: React.FC<{
             </div>
           )}
 
-          {/* Option « Livraison à Alger (aéroport) » — proposée pour toute durée.
-              Moins de 10 jours : facturée au client. 10 jours ou plus : prise en
-              charge par le propriétaire du véhicule (non facturée au client).
-              Dans les deux cas, les frais reviennent à 100 % à CAR SALAM. */}
+          {/* Option « Livraison à l'aéroport » — proposée pour toute durée.
+              Le LIEU décide du payeur :
+                • aéroport d'Alger    : moins de 10 jours → client ;
+                                        10 jours ou plus  → propriétaire ;
+                • autre aéroport      : propriétaire, quelle que soit la durée.
+              Dans tous les cas, les frais reviennent à 100 % à CAR SALAM. */}
           {days > 0 && (
-            <div className="bg-indigo-50 rounded-lg p-4 border border-indigo-200 space-y-2">
+            <div className="bg-indigo-50 rounded-lg p-4 border border-indigo-200 space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <h5 className="font-bold text-indigo-900 flex items-center gap-2">
-                  🛫 {lang === 'fr' ? "Livraison à Alger (aéroport)" : 'التوصيل إلى الجزائر (المطار)'}
+                  🛫 {lang === 'fr' ? "Livraison à l'aéroport" : 'التوصيل إلى المطار'}
                 </h5>
                 <label className="flex items-center gap-2 cursor-pointer select-none">
                   <input
@@ -3778,32 +3799,57 @@ export const Step6FinalPricing: React.FC<{
               </div>
 
               {deliveryFee > 0 && (
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    min={0}
-                    step={100}
-                    inputMode="decimal"
-                    dir="ltr"
-                    value={deliveryFee}
-                    onChange={e => setDeliveryFee(Math.max(0, Number(e.target.value) || 0))}
-                    className="w-40 p-2 border border-indigo-300 rounded-lg font-bold"
-                  />
-                  <span className="text-xs font-bold text-indigo-800">DA</span>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-[11px] font-bold text-indigo-800 mb-1">
+                      {lang === 'fr' ? 'Aéroport de livraison' : 'مطار التوصيل'}
+                    </label>
+                    <select
+                      value={airportId}
+                      onChange={e => setAirportId(e.target.value)}
+                      className="w-full p-2 border border-indigo-300 rounded-lg font-bold bg-white"
+                    >
+                      {DELIVERY_AIRPORTS.map(a => (
+                        <option key={a.id} value={a.id}>{lang === 'fr' ? a.fr : a.ar}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-indigo-800 mb-1">
+                      {lang === 'fr' ? 'Montant des frais (DA)' : 'مبلغ الرسوم (دج)'}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step={100}
+                      inputMode="decimal"
+                      dir="ltr"
+                      value={deliveryFee}
+                      onChange={e => setDeliveryFee(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-full p-2 border border-indigo-300 rounded-lg font-bold"
+                    />
+                  </div>
                 </div>
               )}
 
-              {isOwnerPayingDelivery ? (
+              {/* Qui paie, d'après le lieu choisi et la durée. */}
+              {deliveryDestination === 'other_airport' ? (
                 <p className="text-[12px] font-medium text-green-800">
                   🟢 {lang === 'fr'
-                    ? `Location de ${days} jour(s) (${deliveryThresholdDays} jours ou plus) : frais pris en charge par le propriétaire — non facturés au client, conservés par CAR SALAM.`
-                    : `كراء ${days} يوم (${deliveryThresholdDays} أيام أو أكثر): الرسوم على عاتق المالك — لا تُفوتر على العميل، وتبقى من حق CAR SALAM.`}
+                    ? `${airportLabel(airportId, 'fr')} : frais à la charge du propriétaire du véhicule, quelle que soit la durée de location — non facturés au client, conservés par CAR SALAM.`
+                    : `${airportLabel(airportId, 'ar')}: الرسوم على عاتق مالك المركبة مهما كانت مدة الكراء — لا تُفوتر على العميل، وتبقى من حق CAR SALAM.`}
+                </p>
+              ) : isOwnerPayingAirport ? (
+                <p className="text-[12px] font-medium text-green-800">
+                  🟢 {lang === 'fr'
+                    ? `Aéroport d'Alger · location de ${days} jour(s) (${deliveryThresholdDays} jours ou plus) : frais à la charge du propriétaire — non facturés au client, conservés par CAR SALAM.`
+                    : `مطار الجزائر · كراء ${days} يوم (${deliveryThresholdDays} أيام أو أكثر): الرسوم على عاتق المالك — لا تُفوتر على العميل، وتبقى من حق CAR SALAM.`}
                 </p>
               ) : (
                 <p className="text-[12px] font-medium text-indigo-800">
-                  {lang === 'fr'
-                    ? `Location de ${days} jour(s) (moins de ${deliveryThresholdDays}) : frais facturés au client, conservés intégralement par CAR SALAM.`
-                    : `كراء ${days} يوم (أقل من ${deliveryThresholdDays}): الرسوم تُفوتر على العميل، وتبقى بالكامل من حق CAR SALAM.`}
+                  🔵 {lang === 'fr'
+                    ? `Aéroport d'Alger · location de ${days} jour(s) (moins de ${deliveryThresholdDays}) : frais facturés au client, conservés intégralement par CAR SALAM.`
+                    : `مطار الجزائر · كراء ${days} يوم (أقل من ${deliveryThresholdDays}): الرسوم تُفوتر على العميل، وتبقى بالكامل من حق CAR SALAM.`}
                   {deliveryFee > 0 && (
                     <span className="block mt-1 font-bold text-indigo-900" dir="ltr">
                       + {deliveryFee.toLocaleString()} DA
@@ -3827,7 +3873,7 @@ export const Step6FinalPricing: React.FC<{
                     : 'تُفعَّل تلقائيًا حسب وكالتي الانطلاق والإرجاع (الجزائر أو بين الولايات). ألغِ التحديد لعدم احتسابها.'}
                 </p>
                 <p className="text-[11px] font-bold text-sky-800 mt-1">
-                  {isOwnerPayingDelivery
+                  {isOwnerPayingAgencyDelivery
                     ? (lang === 'fr'
                         ? `🟢 Location de ${days} jour(s) (${deliveryThresholdDays} jours ou plus) : frais de livraison et de restitution pris en charge par le propriétaire — non facturés au client, conservés par CAR SALAM.`
                         : `🟢 كراء ${days} يوم (${deliveryThresholdDays} أيام أو أكثر): رسوم التوصيل والإرجاع على عاتق المالك — لا تُفوتر على العميل، وتبقى من حق CAR SALAM.`)
@@ -3871,9 +3917,9 @@ export const Step6FinalPricing: React.FC<{
               })}
               <div className="flex justify-between items-center border-t border-sky-300 pt-2 font-bold text-sky-900">
                 <span>{lang === 'fr' ? 'Total livraison' : 'إجمالي التوصيل'}</span>
-                <span className={isOwnerPayingDelivery ? 'text-green-700' : ''}>
+                <span className={isOwnerPayingAgencyDelivery ? 'text-green-700' : ''}>
                   {fmt(agencyDeliveryAmount)}
-                  {isOwnerPayingDelivery && (
+                  {isOwnerPayingAgencyDelivery && (
                     <span className="ms-2 text-[11px] font-bold">
                       ({lang === 'fr' ? 'non facturé au client' : 'غير مفوترة على العميل'})
                     </span>
@@ -4139,7 +4185,9 @@ export const Step6FinalPricing: React.FC<{
             {deliveryFeeAmount > 0 && (
               <div className="flex justify-between text-sm">
                 <span className="text-indigo-700">
-                  {lang === 'fr' ? "Livraison à Alger (aéroport)" : 'التوصيل إلى الجزائر (المطار)'}
+                  {lang === 'fr'
+                    ? `Livraison aéroport — ${airportLabel(airportId, 'fr')}`
+                    : `توصيل المطار — ${airportLabel(airportId, 'ar')}`}
                   {clientDeliveryFee === 0 && (
                     <span className="ms-1 text-xs font-medium text-green-700">
                       ({lang === 'fr' ? 'à la charge du propriétaire' : 'على عاتق المالك'})
@@ -4157,13 +4205,13 @@ export const Step6FinalPricing: React.FC<{
               <div className="flex justify-between text-sm">
                 <span className="text-indigo-700">
                   {lang === 'fr' ? 'Livraison aller:' : 'توصيل ذهاب:'}
-                  {isOwnerPayingDelivery && (
+                  {isOwnerPayingAgencyDelivery && (
                     <span className="ms-1 text-xs font-medium text-green-700">
                       ({lang === 'fr' ? 'à la charge du propriétaire' : 'على عاتق المالك'})
                     </span>
                   )}
                 </span>
-                <span className={`font-bold ${isOwnerPayingDelivery ? 'text-green-700 line-through' : 'text-indigo-900'}`}>
+                <span className={`font-bold ${isOwnerPayingAgencyDelivery ? 'text-green-700 line-through' : 'text-indigo-900'}`}>
                   {fmtDzd(agencyDelivery.aller.amount)}
                 </span>
               </div>
@@ -4172,24 +4220,38 @@ export const Step6FinalPricing: React.FC<{
               <div className="flex justify-between text-sm">
                 <span className="text-indigo-700">
                   {lang === 'fr' ? 'Livraison retour:' : 'توصيل إياب:'}
-                  {isOwnerPayingDelivery && (
+                  {isOwnerPayingAgencyDelivery && (
                     <span className="ms-1 text-xs font-medium text-green-700">
                       ({lang === 'fr' ? 'à la charge du propriétaire' : 'على عاتق المالك'})
                     </span>
                   )}
                 </span>
-                <span className={`font-bold ${isOwnerPayingDelivery ? 'text-green-700 line-through' : 'text-indigo-900'}`}>
+                <span className={`font-bold ${isOwnerPayingAgencyDelivery ? 'text-green-700 line-through' : 'text-indigo-900'}`}>
                   {fmtDzd(agencyDelivery.retour.amount)}
                 </span>
               </div>
             )}
-            {deliveryFeesTotalAmount > 0 && (
-              <p className="text-[11px] font-medium text-indigo-700/80 border-t border-indigo-100 pt-2">
-                {lang === 'fr'
-                  ? `Frais de livraison / restitution : ${fmt(deliveryFeesTotalAmount)} — conservés intégralement par CAR SALAM${isOwnerPayingDelivery ? ' (pris en charge par le propriétaire, non facturés au client)' : ' (facturés au client)'}.`
-                  : `رسوم التوصيل/الإرجاع: ${fmt(deliveryFeesTotalAmount)} — تبقى بالكامل من حق CAR SALAM${isOwnerPayingDelivery ? ' (على عاتق المالك، غير مفوترة على العميل)' : ' (مفوترة على العميل)'}.`}
-              </p>
-            )}
+            {deliveryFeesTotalAmount > 0 && (() => {
+              // Les frais facturés au client et ceux laissés au propriétaire
+              // peuvent coexister : une livraison à Oran est toujours au
+              // propriétaire, alors que des frais d'agence restent facturés au
+              // client sur une location de moins de 10 jours.
+              const clientShare = clientDeliveryFee + clientAgencyDeliveryAmount;
+              const ownerShare = deliveryFeesTotalAmount - clientShare;
+              return (
+                <p className="text-[11px] font-medium text-indigo-700/80 border-t border-indigo-100 pt-2">
+                  {lang === 'fr'
+                    ? `Frais de livraison / restitution : ${fmt(deliveryFeesTotalAmount)} — conservés intégralement par CAR SALAM`
+                    : `رسوم التوصيل/الإرجاع: ${fmt(deliveryFeesTotalAmount)} — تبقى بالكامل من حق CAR SALAM`}
+                  {clientShare > 0 && (lang === 'fr'
+                    ? ` · ${fmt(clientShare)} facturés au client`
+                    : ` · ${fmt(clientShare)} مفوترة على العميل`)}
+                  {ownerShare > 0 && (lang === 'fr'
+                    ? ` · ${fmt(ownerShare)} à la charge du propriétaire`
+                    : ` · ${fmt(ownerShare)} على عاتق المالك`)}
+                </p>
+              );
+            })()}
 
             {tvaEnabled && tvaAmount > 0 && (
               <div className="flex justify-between text-sm">

@@ -18,6 +18,7 @@ import {
   computeConsignmentSplit,
 } from '../utils/gainsMath';
 import { normalizeCommissionType, reservationDeliveryFees } from '../utils/consignmentMath';
+import { airportLabel } from '../utils/deliveryFee';
 import { expenseTypeLabel, expenseDetailFields, summarizeExpensesByType } from '../utils/expenseDetails';
 import { PctChip, SplitBar, SplitLegend, CalcRow } from './gains/GainsUI';
 import { BenefitCard, BenefitDrawer } from './gains/BenefitCards';
@@ -1052,15 +1053,30 @@ export const CarGainsPage: React.FC<CarGainsPageProps> = ({ lang }) => {
                                         {' · '}
                                         {df.payer === 'owner'
                                           ? T('à charge du propriétaire', 'على عاتق المالك', lang)
-                                          : T('payés par le client', 'يدفعها العميل', lang)}
+                                          : df.payer === 'client'
+                                            ? T('payés par le client', 'يدفعها العميل', lang)
+                                            : `${fmt(df.clientPaid)} ${T('client', 'العميل', lang)} + ${fmt(df.ownerPaid)} ${T('propriétaire', 'المالك', lang)}`}
                                         {' · '}
                                         {T('100 % CAR SALAM', '100٪ CAR SALAM', lang)}
                                       </span>
-                                      {df.vehicleFee > 0 && df.agencyFees > 0 && (
+                                      {df.vehicleFee > 0 && (
                                         <span className="rounded-xl bg-white px-3 py-2 text-[11px] font-semibold text-slate-600 ring-1 ring-slate-200">
-                                          {T('Alger', 'الجزائر', lang)} {fmt(df.vehicleFee)} DA
-                                          {' + '}
-                                          {T('agence (aller / retour)', 'الوكالة (ذهاب/إياب)', lang)} {fmt(df.agencyFees)} DA
+                                          🛬 {airportLabel(df.airportId, lang)} : {fmt(df.vehicleFee)} DA
+                                          {' · '}
+                                          {df.vehicleFeePayer === 'owner'
+                                            ? T('propriétaire', 'المالك', lang)
+                                            : T('client', 'العميل', lang)}
+                                          {df.destination === 'other_airport'
+                                            && ` · ${T('hors Alger : toujours au propriétaire', 'خارج الجزائر: دائمًا على المالك', lang)}`}
+                                        </span>
+                                      )}
+                                      {df.agencyFees > 0 && (
+                                        <span className="rounded-xl bg-white px-3 py-2 text-[11px] font-semibold text-slate-600 ring-1 ring-slate-200">
+                                          🚚 {T('Agence (aller / retour)', 'الوكالة (ذهاب/إياب)', lang)} : {fmt(df.agencyFees)} DA
+                                          {' · '}
+                                          {df.agencyFeesPayer === 'owner'
+                                            ? T('propriétaire', 'المالك', lang)
+                                            : T('client', 'العميل', lang)}
                                         </span>
                                       )}
                                     </div>

@@ -1,10 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { InspectionItem, Language, ReservationDetails, ReservationWizardData } from '../types';
-import { getDeliveryFeePayer } from '../utils/deliveryFee';
+import {
+  getDeliveryFeePayer, getDestinationFeePayer, airportDestination, airportLabel, ALGER_AIRPORT_ID,
+} from '../utils/deliveryFee';
 import { computeRentalBasePrice } from '../utils/rentalPricing';
 import { ArrowLeft, ArrowRight, CheckCircle, AlertTriangle, Save, MapPin, CreditCard, Car as CarIcon, Camera, User, Plus, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { isAgencyDeliveryService, selectionFromServices, deliverySelectionToServices, deliverySelectionTotal } from '../utils/agencyDelivery';
+import {
+  isAgencyDeliveryService, selectionFromServices, deliverySelectionToServices, deliverySelectionTotal,
+  airportMarkerService, getReservationAirportId, getReservationAirportFee,
+} from '../utils/agencyDelivery';
 import { Step1DatesLocations, Step2VehicleSelection, Step3DepartureInspection, Step4ClientSelection, Step5AdditionalServices, Step6FinalPricing } from './CreateReservationForm';
 import { DatabaseService } from '../services/DatabaseService';
 import { ReservationsService } from '../services/ReservationsService';
@@ -82,7 +87,14 @@ export const EditReservationForm: React.FC<EditReservationFormProps> = ({ lang, 
       tvaApplied: reservation.tvaApplied,
       tvaAmount: 0, // Will be calculated
       additionalFees: reservation.additionalFees,
-      deliveryFee: reservation.deliveryFee || 0,
+      // Les commandes venues du site portent le montant sur la ligne
+      // « aéroport » (leur RPC n'écrit pas `reservations.delivery_fee`) : on
+      // additionne les deux sources pour ne rien perdre à l'édition.
+      deliveryFee: (reservation.deliveryFee || 0)
+        + getReservationAirportFee(reservation.additionalServices),
+      // Aéroport mémorisé sur la réservation (défaut : Alger, seul lieu
+      // proposé auparavant) — c'est lui qui décide du payeur des frais.
+      deliveryAirportId: getReservationAirportId(reservation.additionalServices) || ALGER_AIRPORT_ID,
       agencyDelivery: selectionFromServices(reservation.additionalServices),
       // Les agences ne changent pas en édition : on conserve la sélection enregistrée.
       agencyDeliveryKey: `${reservation.step1.departureAgency || ''}|${reservation.step1.returnAgency || reservation.step1.departureAgency || ''}`,
@@ -310,8 +322,15 @@ export const EditReservationForm: React.FC<EditReservationFormProps> = ({ lang, 
       // Frais de livraison d'agence (aller / retour), eux aussi acquis à 100 % à
       // CAR SALAM mais facturés au client seulement en dessous du seuil.
       const agencyDeliveryFee = deliverySelectionTotal(formData.step6?.agencyDelivery);
-      const ownerPaysDelivery = getDeliveryFeePayer(newTotalDays) === 'owner';
-      const clientDeliveryFee = ownerPaysDelivery ? 0 : deliveryFee + agencyDeliveryFee;
+      // Le payeur dépend du lieu : tout aéroport hors Alger est à la charge du
+      // propriétaire, quelle que soit la durée.
+      const airportPaidByOwner = getDestinationFeePayer(
+        airportDestination(formData.step6?.deliveryAirportId),
+        newTotalDays,
+      ) === 'owner';
+      const agencyPaidByOwner = getDeliveryFeePayer(newTotalDays) === 'owner';
+      const clientDeliveryFee = (airportPaidByOwner ? 0 : deliveryFee)
+        + (agencyPaidByOwner ? 0 : agencyDeliveryFee);
       // Le supplément « longue durée » n'est plus facturé au client (géré côté
       // propriétaire dans « Bénéfices par véhicule »).
       const longDurationFee = 0;
@@ -467,9 +486,12 @@ export const EditReservationForm: React.FC<EditReservationFormProps> = ({ lang, 
       console.log('📊 Saved result:', JSON.stringify(savedResult, null, 2));
 
       // Update reservation services
+      const editedAirportId = formData.step6?.deliveryAirportId || ALGER_AIRPORT_ID;
       const services = [
         ...(formData.step5?.additionalServices || []).filter(sv => !isAgencyDeliveryService(sv)),
         ...deliverySelectionToServices(formData.step6?.agencyDelivery),
+        // Ligne 0 DA qui mémorise l'aéroport retenu (cf. utils/agencyDelivery).
+        ...(deliveryFee > 0 ? [airportMarkerService(editedAirportId, airportLabel(editedAirportId, 'fr'))] : []),
       ];
       console.log('🛒 Updating services:', services.length, 'items');
       await ReservationsService.updateReservationServices(reservation.id, services);

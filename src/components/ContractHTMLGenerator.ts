@@ -1,6 +1,8 @@
 import { ReservationDetails } from '../types';
-import { getReservationDeliveryLines, deliveryLegLabel } from '../utils/agencyDelivery';
-import { getDeliveryFeePayer } from '../utils/deliveryFee';
+import { getReservationDeliveryLines, deliveryLegLabel, getReservationAirportId, getReservationAirportFee } from '../utils/agencyDelivery';
+import {
+  getDeliveryFeePayer, getDestinationFeePayer, airportDestination, airportLabel,
+} from '../utils/deliveryFee';
 
 /**
  * Force a phone number to render strictly left-to-right, even inside an RTL (Arabic)
@@ -76,22 +78,29 @@ export const generateContractHTML = (
       ? "Avant la réception du véhicule, le locataire a inspecté la voiture de l'intérieur et de l'extérieur. Tout objet en sa possession pendant la période de location contraire à la loi l'expose aux sanctions prévues par la réglementation."
       : 'قبل استلام السيارة قام المستأجر بفحص السيارة من الداخل والخارج، وأي شيء يكون بحوزته في مدة استئجارها يكون مخالفة للقانون والعقوبات',
     deliveryFee: isFrench ? 'Frais de livraison' : 'رسوم التوصيل',
+    airportDelivery: isFrench ? "Livraison aéroport" : 'التوصيل إلى المطار',
     deliveryByOwner: isFrench ? 'À la charge de l\'agence' : 'على عاتق الوكالة',
     deliveryByClient: isFrench ? 'À la charge du client' : 'على عاتق العميل',
   };
 
-  // Frais de livraison : montant + payeur (déduit du seuil de durée par la DB).
-  const deliveryFeeDzd = Number(reservation?.deliveryFee) || 0;
-  // RÈGLE CAR SALAM : à partir de 10 jours de location, les frais de livraison
-  // et de restitution ne sont pas facturés au client (ils sont pris en charge
-  // par le propriétaire du véhicule). En dessous, ils lui sont facturés.
-  const deliveryPaidByOwner = reservation?.deliveryFeePayer === 'owner'
-    || getDeliveryFeePayer(Number(reservation?.totalDays) || 0) === 'owner';
+  // Frais de livraison à l'aéroport : montant, lieu et payeur.
+  // RÈGLE CAR SALAM — aéroport d'ALGER : facturés au client en dessous de
+  // 10 jours, à la charge du propriétaire du véhicule au-delà. TOUT AUTRE
+  // AÉROPORT : à la charge du propriétaire, quelle que soit la durée.
+  const rentalDays = Number(reservation?.totalDays) || 0;
+  const airportId = getReservationAirportId(reservation?.additionalServices);
+  const deliveryFeeDzd = (Number(reservation?.deliveryFee) || 0)
+    + getReservationAirportFee(reservation?.additionalServices);
+  const airportPaidByOwner =
+    getDestinationFeePayer(airportDestination(airportId), rentalDays) === 'owner';
   const deliveryFeeText = showDeliveryFees && deliveryFeeDzd > 0
     ? `${ltr(Math.round(deliveryFeeDzd).toLocaleString('fr-FR'))} DA — ${
-        deliveryPaidByOwner ? labels.deliveryByOwner : labels.deliveryByClient
+        airportLabel(airportId, templateLang)} — ${
+        airportPaidByOwner ? labels.deliveryByOwner : labels.deliveryByClient
       }`
     : '';
+  // Livraison d'agence (aller / retour) : règle des 10 jours.
+  const deliveryPaidByOwner = getDeliveryFeePayer(rentalDays) === 'owner';
   // Frais de livraison d'agence (aller / retour), enregistrés comme services.
   const agencyDeliveryLines = showDeliveryFees
     ? getReservationDeliveryLines(reservation?.additionalServices)
@@ -457,7 +466,7 @@ export const generateContractHTML = (
           ${deliveryFeeText ? `
           <div class="period-row" style="grid-template-columns: 1fr; border-top: 1px solid var(--border);">
             <div class="meta-cell">
-              <span class="meta-label">🚚 ${labels.deliveryFee}</span>
+              <span class="meta-label">🚚 ${labels.airportDelivery}</span>
               <span class="meta-value">${deliveryFeeText}</span>
             </div>
           </div>` : ''}

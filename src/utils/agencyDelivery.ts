@@ -21,6 +21,18 @@ export const AGENCY_DELIVERY_CATEGORY = 'agency_delivery';
 /** Catégorie des lignes `reservation_services` des frais de livraison. */
 export const RESERVATION_DELIVERY_CATEGORY = 'livraison';
 
+/**
+ * Préfixe de `description` qui marque l'AÉROPORT de livraison retenu.
+ *
+ * L'aéroport décide du payeur (Alger : règle des 10 jours ; ailleurs : toujours
+ * le propriétaire), il doit donc rester lisible sur la réservation enregistrée.
+ * Il est stocké sur une ligne de service dédiée, à 0 DA : le montant lui-même
+ * vit dans `reservations.delivery_fee`, et le dupliquer ici le compterait deux
+ * fois. Cette ligne n'est donc jamais une ligne de frais — elle est exclue de
+ * `getReservationDeliveryLines`.
+ */
+export const AIRPORT_DESCRIPTION_PREFIX = 'airport:';
+
 export type DeliveryLeg = 'aller' | 'retour';
 
 export interface AgencyDeliverySelection {
@@ -76,9 +88,50 @@ export function deliverySelectionToServices(sel: AgencyDeliverySelection | null 
   return out;
 }
 
+/** Une ligne de service porte-t-elle l'aéroport de livraison (et non un montant) ? */
+export const isAirportMarkerService = (s: any): boolean =>
+  !!s
+  && s.category === RESERVATION_DELIVERY_CATEGORY
+  && typeof s.description === 'string'
+  && s.description.startsWith(AIRPORT_DESCRIPTION_PREFIX);
+
 /** Une ligne de service (snapshot DB ou objet du wizard) est-elle un frais de livraison d'agence ? */
 export const isAgencyDeliveryService = (s: any): boolean =>
   !!s && s.category === RESERVATION_DELIVERY_CATEGORY;
+
+/**
+ * Ligne `reservation_services` qui mémorise l'aéroport de livraison choisi.
+ *
+ * `price` vaut 0 depuis le back-office : le montant y vit dans
+ * `reservations.delivery_fee`, le dupliquer le compterait deux fois. Le site
+ * public, lui, ne peut pas écrire cette colonne (la RPC `create_website_
+ * reservation` ne l'insère pas) : il porte donc le montant sur cette ligne, et
+ * `getReservationAirportFee` additionne les deux sources.
+ */
+export const airportMarkerService = (airportId: string, label: string, price = 0) => ({
+  category: RESERVATION_DELIVERY_CATEGORY,
+  service_name: `Livraison aéroport — ${label}`,
+  description: `${AIRPORT_DESCRIPTION_PREFIX}${airportId}`,
+  price: Math.max(0, Math.round(Number(price) || 0)),
+});
+
+/** Montant porté par les lignes « aéroport » d'une réservation (0 si aucune). */
+export const getReservationAirportFee = (services: any[] | null | undefined): number =>
+  (services || [])
+    .filter(isAirportMarkerService)
+    .reduce((sum, s) => sum + num(s.price), 0);
+
+/**
+ * Aéroport de livraison d'une réservation enregistrée, `null` si aucun n'a été
+ * mémorisé (réservations antérieures : l'option ne visait que l'aéroport
+ * d'Alger, c'est donc lui qui s'applique par défaut).
+ */
+export const getReservationAirportId = (services: any[] | null | undefined): string | null => {
+  const marker = (services || []).find(isAirportMarkerService);
+  if (!marker) return null;
+  const id = String(marker.description).slice(AIRPORT_DESCRIPTION_PREFIX.length).trim();
+  return id || null;
+};
 
 export interface ReservationDeliveryLine {
   leg: DeliveryLeg;
@@ -89,7 +142,7 @@ export interface ReservationDeliveryLine {
 /** Frais de livraison d'une réservation enregistrée, lus depuis ses services. */
 export function getReservationDeliveryLines(services: any[] | null | undefined): ReservationDeliveryLine[] {
   return (services || [])
-    .filter(isAgencyDeliveryService)
+    .filter(s => isAgencyDeliveryService(s) && !isAirportMarkerService(s))
     .map(s => {
       const leg: DeliveryLeg = s.description === 'retour' ? 'retour' : 'aller';
       return {

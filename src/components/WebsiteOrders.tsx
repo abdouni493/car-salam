@@ -12,7 +12,11 @@ import {
 } from './ui';
 import { DatabaseService } from '../services/DatabaseService';
 import { ReservationsService } from '../services/ReservationsService';
-import { getReservationDeliveryLines, deliveryLegLabel, isAgencyDeliveryService } from '../utils/agencyDelivery';
+import {
+  getReservationDeliveryLines, deliveryLegLabel, isAgencyDeliveryService,
+  getReservationAirportId, getReservationAirportFee,
+} from '../utils/agencyDelivery';
+import { airportDestination, getDestinationFeePayer, airportLabel } from '../utils/deliveryFee';
 import { DEFAULT_EUR_RATE, dzdToEur, formatMoney } from '../utils/currency';
 
 interface WebsiteOrdersProps {
@@ -656,8 +660,16 @@ export const WebsiteOrders: React.FC<WebsiteOrdersProps> = ({ lang, onOrdersChan
                       {(() => {
                         const deliveryLines = getReservationDeliveryLines(selectedOrder.step3.additionalServices);
                         const deliveryTotal = deliveryLines.reduce((sum, l) => sum + l.amount, 0);
-                        const servicesTotal = Math.max(0, (selectedOrder.servicesTotal || 0) - deliveryTotal);
-                        const carPortion = Math.max(0, selectedOrder.totalPrice - servicesTotal - deliveryTotal);
+                        // Livraison aéroport demandée sur le site : son montant
+                        // voyage sur une ligne dédiée (cf. utils/agencyDelivery).
+                        const orderAirportId = getReservationAirportId(selectedOrder.step3.additionalServices);
+                        const orderAirportFee = getReservationAirportFee(selectedOrder.step3.additionalServices);
+                        const airportPaidByOwner = orderAirportId
+                          ? getDestinationFeePayer(airportDestination(orderAirportId), selectedOrder.totalDays || 0) === 'owner'
+                          : false;
+                        const clientAirportFee = airportPaidByOwner ? 0 : orderAirportFee;
+                        const servicesTotal = Math.max(0, (selectedOrder.servicesTotal || 0) - deliveryTotal - orderAirportFee);
+                        const carPortion = Math.max(0, selectedOrder.totalPrice - servicesTotal - deliveryTotal - clientAirportFee);
                         const payInEur = selectedOrder.paymentCurrency === 'EUR';
                         const rate = selectedOrder.euroRate || DEFAULT_EUR_RATE;
                         // Le total euro convenu fait foi ; à défaut on reconvertit le total DZD.
@@ -687,6 +699,24 @@ export const WebsiteOrders: React.FC<WebsiteOrdersProps> = ({ lang, onOrdersChan
                                 <span>
                                   {formatMoney(servicesTotal, 'DZD')}
                                   {payInEur && <span className="text-slate-500 ml-2">≈ {formatMoney(dzdToEur(servicesTotal, rate), 'EUR')}</span>}
+                                </span>
+                              </div>
+                            )}
+
+                            {orderAirportId && orderAirportFee > 0 && (
+                              <div className="flex justify-between">
+                                <span className="font-bold">
+                                  🛬 {lang === 'fr' ? 'Livraison aéroport' : 'التوصيل إلى المطار'}
+                                  <span className="ml-1 text-sm font-semibold text-slate-500">
+                                    {airportLabel(orderAirportId, lang)}
+                                    {airportPaidByOwner
+                                      ? (lang === 'fr' ? ' · à la charge du propriétaire' : ' · على عاتق المالك')
+                                      : (lang === 'fr' ? ' · à la charge du client' : ' · على عاتق العميل')}
+                                  </span>:
+                                </span>
+                                <span className={airportPaidByOwner ? 'line-through text-slate-400' : ''}>
+                                  {formatMoney(orderAirportFee, 'DZD')}
+                                  {payInEur && <span className="text-slate-500 ml-2">≈ {formatMoney(dzdToEur(orderAirportFee, rate), 'EUR')}</span>}
                                 </span>
                               </div>
                             )}

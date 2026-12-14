@@ -2,6 +2,7 @@ import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useWizard } from './WizardContext';
 import { SectionCard, SectionTitle, FieldLabel, inputClass, inputStyle, focusInput, blurInput, C } from './wizardUi';
+import { DELIVERY_AIRPORTS, ALGER_AIRPORT_ID } from '../../../utils/deliveryFee';
 
 /**
  * Étape 2 — Agences.
@@ -15,6 +16,7 @@ export const StepAgencies: React.FC = () => {
     differentReturnAgency, setDifferentReturnAgency,
     returnAgency, setReturnAgency,
     delivery, deliveryTotal, ownerPaysDelivery, money,
+    airportId, setAirportId, airportFee, ownerPaysAirport,
   } = useWizard();
 
   const departureAgencyName = agencies.find(a => a.id === departureAgency)?.name;
@@ -106,6 +108,56 @@ export const StepAgencies: React.FC = () => {
             )
           )}
         </AnimatePresence>
+      </SectionCard>
+
+      {/* Livraison à l'aéroport — le lieu décide du payeur : aéroport d'Alger,
+          facturée au client en dessous de 10 jours ; tout autre aéroport, prise
+          en charge par le propriétaire du véhicule, quelle que soit la durée. */}
+      <SectionCard>
+        <SectionTitle>🛬 {{ fr: "Livraison à l'aéroport", ar: 'التوصيل إلى المطار' }[lang]}</SectionTitle>
+        <div className="space-y-3">
+          <label className="flex items-center gap-2 cursor-pointer select-none text-sm font-bold text-vel-slate">
+            <input
+              type="checkbox"
+              checked={!!airportId}
+              onChange={e => setAirportId(e.target.checked ? ALGER_AIRPORT_ID : null)}
+              className="w-4 h-4"
+            />
+            {{ fr: 'Je souhaite être livré(e) à un aéroport', ar: 'أرغب في التوصيل إلى مطار' }[lang]}
+          </label>
+
+          {airportId && (
+            <>
+              <div>
+                <FieldLabel>{{ fr: 'Aéroport', ar: 'المطار' }[lang]}</FieldLabel>
+                <select value={airportId}
+                  onChange={e => setAirportId(e.target.value)}
+                  className={inputClass} style={{ ...inputStyle, cursor: 'pointer' }}
+                  onFocus={focusInput} onBlur={blurInput}>
+                  {DELIVERY_AIRPORTS.map(a => (
+                    <option key={a.id} value={a.id}>{lang === 'ar' ? a.ar : a.fr}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex justify-between gap-4 px-4 py-2.5 rounded-xl text-sm"
+                style={{ background: 'rgba(14, 165, 233, 0.06)', border: '1px solid rgba(14, 165, 233, 0.2)' }}>
+                <span className="text-vel-slate">{{ fr: 'Frais de livraison aéroport', ar: 'رسوم التوصيل إلى المطار' }[lang]}</span>
+                <span className={`font-bold ${ownerPaysAirport ? 'line-through text-vel-muted' : 'text-vel-ink'}`}>
+                  {money(airportFee)}
+                </span>
+              </div>
+
+              <p className="px-1 text-xs font-semibold" style={{ color: ownerPaysAirport ? '#047857' : undefined }}>
+                {ownerPaysAirport
+                  ? (airportId === ALGER_AIRPORT_ID
+                      ? { fr: "Aéroport d'Alger · location de 10 jours ou plus : ces frais ne vous sont pas facturés.", ar: 'مطار الجزائر · كراء 10 أيام أو أكثر: لا تُفوتر عليك هذه الرسوم.' }[lang]
+                      : { fr: 'Hors aéroport d’Alger, ces frais ne vous sont jamais facturés.', ar: 'خارج مطار الجزائر، لا تُفوتر عليك هذه الرسوم أبدًا.' }[lang])
+                  : { fr: "Aéroport d'Alger · location de moins de 10 jours : ces frais sont ajoutés au total de votre réservation.", ar: 'مطار الجزائر · كراء أقل من 10 أيام: تُضاف هذه الرسوم إلى مجموع حجزك.' }[lang]}
+              </p>
+            </>
+          )}
+        </div>
       </SectionCard>
 
       {/* Frais de livraison des agences choisies */}
