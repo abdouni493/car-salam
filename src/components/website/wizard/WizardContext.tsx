@@ -7,7 +7,7 @@ import { computeRentalBasePrice, RentalPriceBreakdown, RentalUnitPrices } from '
 import { fromYmd } from './wizardUi';
 import { AgencyDeliverySelection, defaultDeliveryForAgencies, deliverySelectionTotal, deliverySelectionToServices, airportMarkerService } from '../../../utils/agencyDelivery';
 import {
-  getDeliveryFeePayer, getDestinationFeePayer, airportDestination, airportLabel,
+  getDestinationFeePayer, airportDestination, airportLabel,
   AIRPORT_DELIVERY_FEE_DZD, ALGER_AIRPORT_ID,
 } from '../../../utils/deliveryFee';
 
@@ -505,19 +505,20 @@ export const ReservationWizardProvider: React.FC<ProviderProps> = ({
   const deliveryTotal = deliverySelectionTotal(delivery);
 
   // ── Livraison à l'aéroport ──────────────────────────────────────────────────
-  // Le LIEU décide du payeur : aéroport d'Alger → règle des 10 jours ; tout
-  // autre aéroport → propriétaire du véhicule, quelle que soit la durée. Les
-  // frais restent dans tous les cas acquis à CAR SALAM.
+  // Le LIEU décide du payeur de TOUS les frais de livraison : aéroport d'Alger
+  // (Houari Boumediene) → règle des 10 jours ; tout autre aéroport → le client,
+  // quelle que soit la durée. Les frais restent acquis à CAR SALAM.
   const [airportId, setAirportId] = useState<string | null>(null);
   const airportFee = airportId ? AIRPORT_DELIVERY_FEE_DZD : 0;
-  const ownerPaysAirport = !!airportId
-    && getDestinationFeePayer(airportDestination(airportId), days) === 'owner';
+  const deliveryPayer = getDestinationFeePayer(airportDestination(airportId), days);
+  const ownerPaysAirport = !!airportId && deliveryPayer === 'owner';
   const clientAirportFee = ownerPaysAirport ? 0 : airportFee;
   // RÈGLE CAR SALAM : les frais de livraison / restitution sont facturés au
   // client pour une location de MOINS de 10 jours ; à partir de 10 jours ils
   // sont pris en charge par le propriétaire du véhicule et ne sont donc pas
   // ajoutés au total du client. Ils restent intégralement acquis à l'agence.
-  const ownerPaysDelivery = getDeliveryFeePayer(days) === 'owner';
+  // Les frais d'agence suivent le même lieu de livraison que l'option aéroport.
+  const ownerPaysDelivery = deliveryPayer === 'owner';
   const clientDeliveryTotal = ownerPaysDelivery ? 0 : deliveryTotal;
   const total = Math.max(0, subtotal - promoDiscount) + clientDeliveryTotal + clientAirportFee;
 

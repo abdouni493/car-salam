@@ -921,7 +921,7 @@ const FinancialTab: React.FC<{ lang: Language; reservation: ReservationDetails }
           </div>
         )}
         {/* Livraison aéroport : le lieu décide du payeur (Alger → règle des
-            10 jours ; tout autre aéroport → propriétaire, toujours). */}
+            10 jours ; tout autre aéroport → client, toujours). */}
         {(() => {
           const df = reservationDeliveryFees(reservation);
           if (df.vehicleFee <= 0) return null;

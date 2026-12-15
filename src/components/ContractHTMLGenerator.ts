@@ -86,7 +86,7 @@ export const generateContractHTML = (
   // Frais de livraison à l'aéroport : montant, lieu et payeur.
   // RÈGLE CAR SALAM — aéroport d'ALGER : facturés au client en dessous de
   // 10 jours, à la charge du propriétaire du véhicule au-delà. TOUT AUTRE
-  // AÉROPORT : à la charge du propriétaire, quelle que soit la durée.
+  // AÉROPORT : facturés au client, quelle que soit la durée.
   const rentalDays = Number(reservation?.totalDays) || 0;
   const airportId = getReservationAirportId(reservation?.additionalServices);
   const deliveryFeeDzd = (Number(reservation?.deliveryFee) || 0)

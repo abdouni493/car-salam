@@ -490,7 +490,7 @@ export class ReservationsService {
       deliveryFee: Number(res.delivery_fee || 0),
       deliveryFeePayer: res.delivery_fee_payer || undefined,
       // Aéroport de livraison, mémorisé dans les lignes de services. Le payeur
-      // réel en découle (Alger → règle des 10 jours ; ailleurs → propriétaire).
+      // réel en découle (Alger → règle des 10 jours ; ailleurs → client).
       deliveryAirportId: getReservationAirportId(res.reservation_services) || undefined,
       longDurationFee: Number(res.long_duration_fee || 0),
       commissionAmount: res.commission_amount != null ? Number(res.commission_amount) : undefined,

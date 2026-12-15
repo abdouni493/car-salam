@@ -33,10 +33,10 @@ export const normalizeCommissionType = (raw: any): CommissionType =>
  *  - les lignes de services de catégorie `livraison` : frais d'agence
  *    aller / retour (inter-wilayas).
  *
- * Le payeur dépend du LIEU : aéroport d'Alger et livraison d'agence suivent la
- * règle des 10 jours (< 10 j : client ; >= 10 j : propriétaire) ; tout autre
- * aéroport est TOUJOURS à la charge du propriétaire. Le montant, lui, est dans
- * tous les cas acquis à CAR SALAM.
+ * Le payeur dépend du LIEU retenu, pour les deux sources à la fois : à
+ * l'aéroport d'Alger (Houari Boumediene) la durée décide (< 10 j : client ;
+ * >= 10 j : propriétaire) ; tout autre aéroport est TOUJOURS facturé au client.
+ * Le montant, lui, est dans tous les cas acquis à CAR SALAM.
  */
 export const reservationDeliveryFees = (
   reservation: ReservationDetails,

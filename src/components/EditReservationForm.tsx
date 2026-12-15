@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { InspectionItem, Language, ReservationDetails, ReservationWizardData } from '../types';
 import {
-  getDeliveryFeePayer, getDestinationFeePayer, airportDestination, airportLabel, ALGER_AIRPORT_ID,
+  getDestinationFeePayer, airportDestination, airportLabel, ALGER_AIRPORT_ID,
 } from '../utils/deliveryFee';
 import { computeRentalBasePrice } from '../utils/rentalPricing';
 import { ArrowLeft, ArrowRight, CheckCircle, AlertTriangle, Save, MapPin, CreditCard, Car as CarIcon, Camera, User, Plus, X } from 'lucide-react';
@@ -322,15 +322,15 @@ export const EditReservationForm: React.FC<EditReservationFormProps> = ({ lang, 
       // Frais de livraison d'agence (aller / retour), eux aussi acquis à 100 % à
       // CAR SALAM mais facturés au client seulement en dessous du seuil.
       const agencyDeliveryFee = deliverySelectionTotal(formData.step6?.agencyDelivery);
-      // Le payeur dépend du lieu : tout aéroport hors Alger est à la charge du
-      // propriétaire, quelle que soit la durée.
-      const airportPaidByOwner = getDestinationFeePayer(
+      // Le payeur dépend du lieu : tout aéroport hors Alger est facturé au
+      // client, quelle que soit la durée.
+      // Le lieu vaut pour TOUS les frais de la réservation : hors aéroport
+      // d'Alger, ils sont facturés au client quelle que soit la durée.
+      const deliveryPaidByOwner = getDestinationFeePayer(
         airportDestination(formData.step6?.deliveryAirportId),
         newTotalDays,
       ) === 'owner';
-      const agencyPaidByOwner = getDeliveryFeePayer(newTotalDays) === 'owner';
-      const clientDeliveryFee = (airportPaidByOwner ? 0 : deliveryFee)
-        + (agencyPaidByOwner ? 0 : agencyDeliveryFee);
+      const clientDeliveryFee = deliveryPaidByOwner ? 0 : deliveryFee + agencyDeliveryFee;
       // Le supplément « longue durée » n'est plus facturé au client (géré côté
       // propriétaire dans « Bénéfices par véhicule »).
       const longDurationFee = 0;
@@ -491,7 +491,9 @@ export const EditReservationForm: React.FC<EditReservationFormProps> = ({ lang, 
         ...(formData.step5?.additionalServices || []).filter(sv => !isAgencyDeliveryService(sv)),
         ...deliverySelectionToServices(formData.step6?.agencyDelivery),
         // Ligne 0 DA qui mémorise l'aéroport retenu (cf. utils/agencyDelivery).
-        ...(deliveryFee > 0 ? [airportMarkerService(editedAirportId, airportLabel(editedAirportId, 'fr'))] : []),
+        ...(deliveryFee > 0 || deliverySelectionTotal(formData.step6?.agencyDelivery) > 0
+          ? [airportMarkerService(editedAirportId, airportLabel(editedAirportId, 'fr'))]
+          : []),
       ];
       console.log('🛒 Updating services:', services.length, 'items');
       await ReservationsService.updateReservationServices(reservation.id, services);

@@ -1067,7 +1067,7 @@ export const CarGainsPage: React.FC<CarGainsPageProps> = ({ lang }) => {
                                             ? T('propriétaire', 'المالك', lang)
                                             : T('client', 'العميل', lang)}
                                           {df.destination === 'other_airport'
-                                            && ` · ${T('hors Alger : toujours au propriétaire', 'خارج الجزائر: دائمًا على المالك', lang)}`}
+                                            && ` · ${T('hors Alger : toujours au client', 'خارج الجزائر: دائمًا على العميل', lang)}`}
                                         </span>
                                       )}
                                       {df.agencyFees > 0 && (

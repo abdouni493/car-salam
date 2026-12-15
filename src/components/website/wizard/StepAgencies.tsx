@@ -150,10 +150,10 @@ export const StepAgencies: React.FC = () => {
 
               <p className="px-1 text-xs font-semibold" style={{ color: ownerPaysAirport ? '#047857' : undefined }}>
                 {ownerPaysAirport
-                  ? (airportId === ALGER_AIRPORT_ID
-                      ? { fr: "Aéroport d'Alger · location de 10 jours ou plus : ces frais ne vous sont pas facturés.", ar: 'مطار الجزائر · كراء 10 أيام أو أكثر: لا تُفوتر عليك هذه الرسوم.' }[lang]
-                      : { fr: 'Hors aéroport d’Alger, ces frais ne vous sont jamais facturés.', ar: 'خارج مطار الجزائر، لا تُفوتر عليك هذه الرسوم أبدًا.' }[lang])
-                  : { fr: "Aéroport d'Alger · location de moins de 10 jours : ces frais sont ajoutés au total de votre réservation.", ar: 'مطار الجزائر · كراء أقل من 10 أيام: تُضاف هذه الرسوم إلى مجموع حجزك.' }[lang]}
+                  ? { fr: "Aéroport d'Alger (Houari Boumediene) · location de 10 jours ou plus : ces frais ne vous sont pas facturés.", ar: 'مطار الجزائر (هواري بومدين) · كراء 10 أيام أو أكثر: لا تُفوتر عليك هذه الرسوم.' }[lang]
+                  : airportId === ALGER_AIRPORT_ID
+                    ? { fr: "Aéroport d'Alger (Houari Boumediene) · location de moins de 10 jours : ces frais sont ajoutés au total de votre réservation.", ar: 'مطار الجزائر (هواري بومدين) · كراء أقل من 10 أيام: تُضاف هذه الرسوم إلى مجموع حجزك.' }[lang]
+                    : { fr: 'Hors aéroport d’Alger : ces frais sont ajoutés au total de votre réservation, quelle que soit la durée de location.', ar: 'خارج مطار الجزائر: تُضاف هذه الرسوم إلى مجموع حجزك مهما كانت مدة الكراء.' }[lang]}
               </p>
             </>
           )}
@@ -183,7 +183,7 @@ export const StepAgencies: React.FC = () => {
             </div>
             <p className="px-4 text-xs text-vel-muted">
               {ownerPaysDelivery
-                ? { fr: 'Location de 10 jours ou plus : ces frais ne vous sont pas facturés.', ar: 'كراء 10 أيام أو أكثر: لا تُفوتر عليك هذه الرسوم.' }[lang]
+                ? { fr: "Aéroport d'Alger · location de 10 jours ou plus : ces frais ne vous sont pas facturés.", ar: 'مطار الجزائر · كراء 10 أيام أو أكثر: لا تُفوتر عليك هذه الرسوم.' }[lang]
                 : { fr: 'Ces frais sont ajoutés au total de votre réservation.', ar: 'تُضاف هذه الرسوم إلى مجموع حجزك.' }[lang]}
             </p>
           </div>
