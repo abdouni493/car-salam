@@ -14,7 +14,7 @@ import { DatabaseService } from '../services/DatabaseService';
 import { ReservationsService } from '../services/ReservationsService';
 import {
   getReservationDeliveryLines, deliveryLegLabel, isAgencyDeliveryService,
-  getReservationAirportId, getReservationAirportFee,
+  getReservationAirportId, getReservationAirportFee, getReservationPlaceLabel,
 } from '../utils/agencyDelivery';
 import { airportDestination, getDestinationFeePayer, airportLabel } from '../utils/deliveryFee';
 import { DEFAULT_EUR_RATE, dzdToEur, formatMoney } from '../utils/currency';
@@ -708,7 +708,7 @@ export const WebsiteOrders: React.FC<WebsiteOrdersProps> = ({ lang, onOrdersChan
                                 <span className="font-bold">
                                   🛬 {lang === 'fr' ? 'Livraison aéroport' : 'التوصيل إلى المطار'}
                                   <span className="ml-1 text-sm font-semibold text-slate-500">
-                                    {airportLabel(orderAirportId, lang)}
+                                    {getReservationPlaceLabel(selectedOrder.step3.additionalServices) || airportLabel(orderAirportId, lang)}
                                     {airportPaidByOwner
                                       ? (lang === 'fr' ? ' · à la charge du propriétaire' : ' · على عاتق المالك')
                                       : (lang === 'fr' ? ' · à la charge du client' : ' · على عاتق العميل')}

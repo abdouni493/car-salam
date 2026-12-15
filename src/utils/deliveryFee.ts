@@ -12,8 +12,12 @@
  *         location.
  *
  * La règle vaut pour TOUS les frais de livraison de la réservation : option
- * « livraison aéroport » comme frais d'agence aller / retour. C'est le lieu de
- * livraison retenu qui décide, pour les uns comme pour les autres.
+ * « livraison aéroport » comme frais d'agence aller / retour.
+ *
+ * LE LIEU N'EST PAS SAISI À PART : il est déduit du LIEU DE DÉPART de la
+ * réservation (agence / aéroport de départ choisi à l'étape 1). Départ de
+ * l'aéroport d'Alger ou d'un point d'Alger → règle des 10 jours ; départ de
+ * n'importe où ailleurs (Batna, Oran, Constantine…) → frais facturés au client.
  *
  * QUI ENCAISSE — toujours CAR SALAM : quel que soit le lieu de livraison ou la
  * durée, les frais de livraison ET de restitution lui sont conservés
@@ -47,6 +51,9 @@ export type DeliveryFeePayer = 'client' | 'owner';
 /** Identifiant de l'aéroport d'Alger — le seul à suivre la règle de durée. */
 export const ALGER_AIRPORT_ID = 'alger';
 
+/** Identifiant générique de tout lieu de livraison hors Alger. */
+export const OTHER_AIRPORT_ID = 'other';
+
 export interface AirportOption {
   id: string;
   fr: string;
@@ -68,7 +75,7 @@ export const DELIVERY_AIRPORTS: AirportOption[] = [
   { id: 'hassi_messaoud', fr: 'Hassi Messaoud — Krim Belkacem', ar: 'حاسي مسعود — كريم بلقاسم' },
   { id: 'ghardaia',       fr: 'Ghardaïa — Noumérat',       ar: 'غرداية — نوميرات' },
   { id: 'tamanrasset',    fr: 'Tamanrasset — Aguenar',     ar: 'تمنراست — أڨنار' },
-  { id: 'other',          fr: 'Autre aéroport',            ar: 'مطار آخر' },
+  { id: OTHER_AIRPORT_ID, fr: 'Hors Alger (autre aéroport)', ar: 'خارج الجزائر (مطار آخر)' },
 ];
 
 /** Libellé d'un aéroport dans la langue de l'interface. */
@@ -93,6 +100,48 @@ export type DeliveryDestination = 'alger_airport' | 'other_airport' | 'agency';
 /** Lieu correspondant à un aéroport choisi (aucun ⇒ Alger, l'option historique). */
 export const airportDestination = (airportId: string | null | undefined): DeliveryDestination =>
   isAlgerAirport(airportId) ? 'alger_airport' : 'other_airport';
+
+/**
+ * Texte comparable : sans accents latins ni signes arabes (hamza, voyelles),
+ * en minuscules — « Alger », « ALGER » et « الجزائر » doivent se reconnaître.
+ */
+const normalizePlace = (value: unknown): string =>
+  String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f\u064b-\u0655\u0670]/g, '')
+    .toLowerCase();
+
+/**
+ * Le lieu désigné est-il Alger (aéroport Houari Boumediene, ou tout point
+ * d'Alger) ? Testé sur le nom, la ville et l'adresse de l'agence de départ.
+ */
+export const isAlgerPlace = (...parts: unknown[]): boolean => {
+  const text = parts.map(normalizePlace).join(' ');
+  return /alger|algiers|houari|boumedien|dar el beida|dar-el-beida|الجزاير|الجزائر|هواري|بومدين/.test(text);
+};
+
+/** Agence / aéroport tel qu'il arrive de la base : seuls ces champs comptent. */
+export interface DeliveryPlace {
+  name?: string | null;
+  city?: string | null;
+  address?: string | null;
+}
+
+/**
+ * Lieu de livraison DÉDUIT du lieu de départ de la réservation.
+ *
+ * C'est la seule source : l'agent ne choisit pas la destination à part, il
+ * choisit l'agence (ou l'aéroport) de départ à l'étape 1 et les frais suivent.
+ * Sans agence identifiable, on retombe sur Alger — le comportement historique.
+ */
+export const airportIdForPlace = (place: DeliveryPlace | null | undefined): string => {
+  if (!place) return ALGER_AIRPORT_ID;
+  return isAlgerPlace(place.name, place.city, place.address) ? ALGER_AIRPORT_ID : OTHER_AIRPORT_ID;
+};
+
+/** Lieu de livraison déduit d'une agence de départ. */
+export const destinationForPlace = (place: DeliveryPlace | null | undefined): DeliveryDestination =>
+  airportDestination(airportIdForPlace(place));
 
 /**
  * Payeur des frais pour un lieu de livraison donné.

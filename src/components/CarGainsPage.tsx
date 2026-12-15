@@ -18,6 +18,7 @@ import {
   computeConsignmentSplit,
 } from '../utils/gainsMath';
 import { normalizeCommissionType, reservationDeliveryFees } from '../utils/consignmentMath';
+import { getReservationPlaceLabel } from '../utils/agencyDelivery';
 import { airportLabel } from '../utils/deliveryFee';
 import { expenseTypeLabel, expenseDetailFields, summarizeExpensesByType } from '../utils/expenseDetails';
 import { PctChip, SplitBar, SplitLegend, CalcRow } from './gains/GainsUI';
@@ -1061,7 +1062,7 @@ export const CarGainsPage: React.FC<CarGainsPageProps> = ({ lang }) => {
                                       </span>
                                       {df.vehicleFee > 0 && (
                                         <span className="rounded-xl bg-white px-3 py-2 text-[11px] font-semibold text-slate-600 ring-1 ring-slate-200">
-                                          🛬 {airportLabel(df.airportId, lang)} : {fmt(df.vehicleFee)} DA
+                                          🛬 {getReservationPlaceLabel(res.additionalServices) || airportLabel(df.airportId, lang)} : {fmt(df.vehicleFee)} DA
                                           {' · '}
                                           {df.vehicleFeePayer === 'owner'
                                             ? T('propriétaire', 'المالك', lang)

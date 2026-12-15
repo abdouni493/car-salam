@@ -8,7 +8,7 @@ import { supabase } from '../supabase';
 import { formatAmount } from '../utils/format';
 import { DEFAULT_EUR_RATE, dzdToEur, formatMoney } from '../utils/currency';
 import { SignaturePad } from './SignaturePad';
-import { getReservationDeliveryLines, deliveryLegLabel, isAgencyDeliveryService } from '../utils/agencyDelivery';
+import { getReservationDeliveryLines, deliveryLegLabel, isAgencyDeliveryService, getReservationPlaceLabel } from '../utils/agencyDelivery';
 import { reservationDeliveryFees } from '../utils/consignmentMath';
 import { airportLabel } from '../utils/deliveryFee';
 
@@ -931,7 +931,7 @@ const FinancialTab: React.FC<{ lang: Language; reservation: ReservationDetails }
               <span>
                 🛬 {lang === 'fr' ? 'Livraison aéroport' : 'التوصيل إلى المطار'}
                 <span className="text-slate-400 text-sm ml-1">
-                  {airportLabel(df.airportId, lang)}
+                  {getReservationPlaceLabel(reservation.additionalServices) || airportLabel(df.airportId, lang)}
                   {' · '}
                   {byOwner
                     ? (lang === 'fr' ? 'à la charge du propriétaire — non facturés' : 'على عاتق المالك — غير مفوترة')

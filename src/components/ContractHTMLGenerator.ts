@@ -1,5 +1,8 @@
 import { ReservationDetails } from '../types';
-import { getReservationDeliveryLines, deliveryLegLabel, getReservationAirportId, getReservationAirportFee } from '../utils/agencyDelivery';
+import {
+  getReservationDeliveryLines, deliveryLegLabel, getReservationAirportId, getReservationAirportFee,
+  getReservationPlaceLabel,
+} from '../utils/agencyDelivery';
 import {
   getDeliveryFeePayer, getDestinationFeePayer, airportDestination, airportLabel,
 } from '../utils/deliveryFee';
@@ -95,7 +98,7 @@ export const generateContractHTML = (
     getDestinationFeePayer(airportDestination(airportId), rentalDays) === 'owner';
   const deliveryFeeText = showDeliveryFees && deliveryFeeDzd > 0
     ? `${ltr(Math.round(deliveryFeeDzd).toLocaleString('fr-FR'))} DA — ${
-        airportLabel(airportId, templateLang)} — ${
+        getReservationPlaceLabel(reservation?.additionalServices) || airportLabel(airportId, templateLang)} — ${
         airportPaidByOwner ? labels.deliveryByOwner : labels.deliveryByClient
       }`
     : '';

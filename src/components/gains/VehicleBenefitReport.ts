@@ -3,6 +3,7 @@ import { VehicleGains, calcPaid, commissionBreakdown, computeConsignmentSplit } 
 import { expenseTypeLabel, expenseDetailFields, summarizeExpensesByType } from '../../utils/expenseDetails';
 import { reservationDeliveryFees } from '../../utils/consignmentMath';
 import { airportLabel } from '../../utils/deliveryFee';
+import { getReservationPlaceLabel } from '../../utils/agencyDelivery';
 
 /**
  * RAPPORT « BÉNÉFICES PAR VÉHICULE » — document imprimable / PDF.
@@ -221,7 +222,7 @@ export const generateVehicleBenefitReportHTML = ({
             : resDelivery.payer === 'client'
               ? T('payés par le client', 'يدفعها العميل', lang)
               : `${fmt(resDelivery.clientPaid)} ${T('client', 'العميل', lang)} + ${fmt(resDelivery.ownerPaid)} ${T('propriétaire', 'المالك', lang)}`
-        }${resDelivery.vehicleFee > 0 ? ` · ${airportLabel(resDelivery.airportId, lang)}` : ''} · ${T('100 % CAR SALAM', '100٪ CAR SALAM', lang)})`,
+        }${resDelivery.vehicleFee > 0 ? ` · ${getReservationPlaceLabel(r.additionalServices) || airportLabel(resDelivery.airportId, lang)}` : ''} · ${T('100 % CAR SALAM', '100٪ CAR SALAM', lang)})`,
         money(resDelivery.total),
       ]);
     }

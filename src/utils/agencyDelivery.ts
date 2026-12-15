@@ -115,6 +115,17 @@ export const airportMarkerService = (airportId: string, label: string, price = 0
   price: Math.max(0, Math.round(Number(price) || 0)),
 });
 
+/**
+ * Nom du lieu de livraison mémorisé sur la réservation (nom de l'agence ou de
+ * l'aéroport de départ), `null` si aucune ligne ne le porte.
+ */
+export const getReservationPlaceLabel = (services: any[] | null | undefined): string | null => {
+  const marker = (services || []).find(isAirportMarkerService);
+  const name = String(marker?.service_name || '');
+  const label = name.split(' — ')[1];
+  return label ? label.trim() : null;
+};
+
 /** Montant porté par les lignes « aéroport » d'une réservation (0 si aucune). */
 export const getReservationAirportFee = (services: any[] | null | undefined): number =>
   (services || [])

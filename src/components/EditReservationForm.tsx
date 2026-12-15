@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { InspectionItem, Language, ReservationDetails, ReservationWizardData } from '../types';
 import {
-  getDestinationFeePayer, airportDestination, airportLabel, ALGER_AIRPORT_ID,
+  getDestinationFeePayer, airportDestination, airportLabel, airportIdForPlace, ALGER_AIRPORT_ID,
 } from '../utils/deliveryFee';
 import { computeRentalBasePrice } from '../utils/rentalPricing';
 import { ArrowLeft, ArrowRight, CheckCircle, AlertTriangle, Save, MapPin, CreditCard, Car as CarIcon, Camera, User, Plus, X } from 'lucide-react';
@@ -92,8 +92,10 @@ export const EditReservationForm: React.FC<EditReservationFormProps> = ({ lang, 
       // additionne les deux sources pour ne rien perdre à l'édition.
       deliveryFee: (reservation.deliveryFee || 0)
         + getReservationAirportFee(reservation.additionalServices),
-      // Aéroport mémorisé sur la réservation (défaut : Alger, seul lieu
-      // proposé auparavant) — c'est lui qui décide du payeur des frais.
+      // Lieu de livraison mémorisé sur la réservation. Il est recalculé depuis
+      // le lieu de départ dès que la liste des agences est chargée (étape de
+      // tarification) ; cette valeur sert de repli pour les réservations déjà
+      // enregistrées (défaut : Alger, seul lieu possible auparavant).
       deliveryAirportId: getReservationAirportId(reservation.additionalServices) || ALGER_AIRPORT_ID,
       agencyDelivery: selectionFromServices(reservation.additionalServices),
       // Les agences ne changent pas en édition : on conserve la sélection enregistrée.
@@ -324,10 +326,15 @@ export const EditReservationForm: React.FC<EditReservationFormProps> = ({ lang, 
       const agencyDeliveryFee = deliverySelectionTotal(formData.step6?.agencyDelivery);
       // Le payeur dépend du lieu : tout aéroport hors Alger est facturé au
       // client, quelle que soit la durée.
-      // Le lieu vaut pour TOUS les frais de la réservation : hors aéroport
-      // d'Alger, ils sont facturés au client quelle que soit la durée.
+      // Le lieu suit le LIEU DE DÉPART et vaut pour TOUS les frais de la
+      // réservation : hors Alger, ils sont facturés au client quelle que soit
+      // la durée.
+      const departurePlace = agencies?.find(a => a.id === formData.step1?.departureAgency) || null;
+      const deliveryAirportId = departurePlace
+        ? airportIdForPlace(departurePlace)
+        : (formData.step6?.deliveryAirportId || ALGER_AIRPORT_ID);
       const deliveryPaidByOwner = getDestinationFeePayer(
-        airportDestination(formData.step6?.deliveryAirportId),
+        airportDestination(deliveryAirportId),
         newTotalDays,
       ) === 'owner';
       const clientDeliveryFee = deliveryPaidByOwner ? 0 : deliveryFee + agencyDeliveryFee;
@@ -486,13 +493,18 @@ export const EditReservationForm: React.FC<EditReservationFormProps> = ({ lang, 
       console.log('📊 Saved result:', JSON.stringify(savedResult, null, 2));
 
       // Update reservation services
-      const editedAirportId = formData.step6?.deliveryAirportId || ALGER_AIRPORT_ID;
+      // Même source que le calcul ci-dessus : le lieu de départ.
+      const editedDeparture = agencies?.find(a => a.id === formData.step1?.departureAgency) || null;
+      const editedAirportId = editedDeparture
+        ? airportIdForPlace(editedDeparture)
+        : (formData.step6?.deliveryAirportId || ALGER_AIRPORT_ID);
+      const editedPlaceLabel = editedDeparture?.name || airportLabel(editedAirportId, 'fr');
       const services = [
         ...(formData.step5?.additionalServices || []).filter(sv => !isAgencyDeliveryService(sv)),
         ...deliverySelectionToServices(formData.step6?.agencyDelivery),
         // Ligne 0 DA qui mémorise l'aéroport retenu (cf. utils/agencyDelivery).
         ...(deliveryFee > 0 || deliverySelectionTotal(formData.step6?.agencyDelivery) > 0
-          ? [airportMarkerService(editedAirportId, airportLabel(editedAirportId, 'fr'))]
+          ? [airportMarkerService(editedAirportId, editedPlaceLabel)]
           : []),
       ];
       console.log('🛒 Updating services:', services.length, 'items');
