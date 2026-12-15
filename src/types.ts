@@ -619,11 +619,26 @@ export interface ReservationWizardPricing {
    */
   deliveryFee?: number;
   /**
-   * Aéroport de livraison retenu (`utils/deliveryFee`.DELIVERY_AIRPORTS).
-   * Absent ⇒ aéroport d'Alger, seul lieu proposé historiquement. Mémorisé sur la
-   * réservation par une ligne de service dédiée — cf. utils/agencyDelivery.
+   * Lieu de livraison retenu (`utils/deliveryFee`.DELIVERY_AIRPORTS, ou
+   * `alger` / `other` déduit du lieu de départ). Absent ⇒ aéroport d'Alger, seul
+   * lieu proposé historiquement. Mémorisé sur la réservation par une ligne de
+   * service dédiée — cf. utils/agencyDelivery.
    */
   deliveryAirportId?: string;
+  /** Nom du lieu retenu, tel qu'affiché et mémorisé (nom de l'agence de départ). */
+  deliveryPlaceLabel?: string;
+  /**
+   * Le lieu suit-il automatiquement le lieu de départ de la réservation ?
+   * `false` ⇒ l'agent a choisi lui-même le lieu (`deliveryAirportId`).
+   * Absent ⇒ automatique.
+   */
+  deliveryPlaceAuto?: boolean;
+  /**
+   * Les frais de livraison à l'aéroport sont-ils retenus ? Activés
+   * automatiquement sur une nouvelle réservation, l'agent peut les désactiver.
+   * Absent ⇒ on suit `deliveryFee`.
+   */
+  airportFeeEnabled?: boolean;
   /** Supplément longue durée (DA) facturé au client — cf. utils/longDurationFee. */
   longDurationFee?: number;
   /**

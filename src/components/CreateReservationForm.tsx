@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Language, ReservationDetails, ReservationWizardData, Client, Car, VehicleInspection, Payment, AdditionalService, ProtectionAssurance } from '../types';
 import {
   getDestinationFeePayer, airportDestination, airportLabel, airportIdForPlace,
-  DELIVERY_OWNER_THRESHOLD_DAYS, AIRPORT_DELIVERY_FEE_DZD,
+  DELIVERY_OWNER_THRESHOLD_DAYS, AIRPORT_DELIVERY_FEE_DZD, DELIVERY_AIRPORTS,
 } from '../utils/deliveryFee';
 import {
   Currency, DEFAULT_EUR_RATE, carUnitPrices, formatMoney, fromDzd, toDzd,
@@ -139,6 +139,9 @@ export const CreateReservationForm: React.FC<CreateReservationFormProps> = ({ la
       basePrice: 0,
       additionalFees: 0,
       deliveryFee: 0,
+      // Frais de livraison à l'aéroport : activés d'office sur une nouvelle
+      // réservation (montant par défaut), l'agent peut les désactiver.
+      airportFeeEnabled: true,
       totalPrice: 0,
       advancePayment: 0,
       remainingPayment: 0,
@@ -401,8 +404,12 @@ export const CreateReservationForm: React.FC<CreateReservationFormProps> = ({ la
       // Le lieu de livraison, déduit du LIEU DE DÉPART, est mémorisé sur une
       // ligne dédiée (0 DA) : c'est lui qui décide du payeur des frais à la
       // relecture (départ d'Alger → règle des 10 jours ; ailleurs → client).
-      const airportFeeId = airportIdForPlace(departureAgency);
-      const departureLabel = departureAgency?.name || airportLabel(airportFeeId, 'fr');
+      const airportFeeId = formData.step6?.deliveryPlaceAuto === false
+        ? (formData.step6?.deliveryAirportId || airportIdForPlace(departureAgency))
+        : airportIdForPlace(departureAgency);
+      const departureLabel = formData.step6?.deliveryPlaceLabel
+        || departureAgency?.name
+        || airportLabel(airportFeeId, 'fr');
       const selectedServices = [
         ...(formData.step5?.additionalServices || []).filter(sv => !isAgencyDeliveryService(sv)),
         ...deliverySelectionToServices(formData.step6?.agencyDelivery),
@@ -3004,6 +3011,27 @@ export const Step6FinalPricing: React.FC<{
   const setDeliveryFee = (amount: number) =>
     setFormData(prev => ({ ...prev, step6: { ...prev.step6, deliveryFee: Math.max(0, amount) } }));
 
+  /**
+   * Les frais de livraison à l'aéroport sont activés AUTOMATIQUEMENT sur une
+   * nouvelle réservation (montant par défaut), exactement comme les frais
+   * d'agence. L'agent peut les désactiver : son choix est mémorisé dans
+   * `airportFeeEnabled`, et le montant n'est jamais remis d'office.
+   */
+  const airportFeeEnabled = formData.step6?.airportFeeEnabled !== false;
+  const toggleAirportFee = (on: boolean) =>
+    setFormData(prev => ({
+      ...prev,
+      step6: {
+        ...prev.step6,
+        airportFeeEnabled: on,
+        deliveryFee: on ? (Number(prev.step6?.deliveryFee) || AIRPORT_DELIVERY_FEE_DZD) : 0,
+      },
+    }));
+  useEffect(() => {
+    if (airportFeeEnabled && deliveryFee === 0) setDeliveryFee(AIRPORT_DELIVERY_FEE_DZD);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [airportFeeEnabled]);
+
   // ── Livraison d'agence (aller / retour) ─────────────────────────────────────
   // Calculée depuis les tarifs des agences de départ et de retour choisies à
   // l'étape 1, puis librement activable / désactivable / ajustable ici. Elle
@@ -3154,18 +3182,41 @@ export const Step6FinalPricing: React.FC<{
   // Le montant reste dans tous les cas acquis à CAR SALAM : il n'est jamais
   // remis à 0, il est seulement exclu du total facturé au client.
   const departurePlace = agencies?.find((a: any) => a.id === depAgencyId) || null;
-  const airportId: string = airportIdForPlace(departurePlace);
+  /** Le lieu suit le départ tant que l'agent n'a pas pris la main. */
+  const placeIsAuto = formData.step6?.deliveryPlaceAuto !== false;
+  const autoAirportId: string = airportIdForPlace(departurePlace);
+  const manualAirportId: string = formData.step6?.deliveryAirportId || autoAirportId;
+  const airportId: string = placeIsAuto ? autoAirportId : manualAirportId;
   const deliveryDestination = airportDestination(airportId);
-  /** Nom du lieu de départ, affiché et mémorisé sur la réservation. */
-  const departurePlaceLabel: string = departurePlace?.name || airportLabel(airportId, lang);
+  /** Nom du lieu retenu, affiché et mémorisé sur la réservation. */
+  const departurePlaceLabel: string = placeIsAuto
+    ? (departurePlace?.name || airportLabel(airportId, lang))
+    : airportLabel(airportId, lang);
 
-  // Le lieu déduit est recopié dans `step6` : c'est lui qui est enregistré sur
+  /** Bascule automatique / manuel, en repartant du lieu déduit du départ. */
+  const setPlaceAuto = (auto: boolean) =>
+    setFormData(prev => ({
+      ...prev,
+      step6: {
+        ...prev.step6,
+        deliveryPlaceAuto: auto,
+        deliveryAirportId: auto ? autoAirportId : (prev.step6?.deliveryAirportId || autoAirportId),
+      },
+    }));
+  const setAirportId = (id: string) =>
+    setFormData(prev => ({ ...prev, step6: { ...prev.step6, deliveryPlaceAuto: false, deliveryAirportId: id } }));
+
+  // Le lieu retenu est recopié dans `step6` : c'est lui qui est enregistré sur
   // la réservation et relu par les gains, les rapports et le contrat.
   useEffect(() => {
-    if (formData.step6?.deliveryAirportId === airportId) return;
-    setFormData(prev => ({ ...prev, step6: { ...prev.step6, deliveryAirportId: airportId } }));
+    if (formData.step6?.deliveryAirportId === airportId
+      && formData.step6?.deliveryPlaceLabel === departurePlaceLabel) return;
+    setFormData(prev => ({
+      ...prev,
+      step6: { ...prev.step6, deliveryAirportId: airportId, deliveryPlaceLabel: departurePlaceLabel },
+    }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [airportId]);
+  }, [airportId, departurePlaceLabel]);
   /** Payeur des frais d'aéroport (lieu + durée). */
   const airportFeePayer = getDestinationFeePayer(deliveryDestination, days, deliveryThresholdDays);
   /**
@@ -3806,23 +3857,37 @@ export const Step6FinalPricing: React.FC<{
                 <label className="flex items-center gap-2 cursor-pointer select-none">
                   <input
                     type="checkbox"
-                    checked={deliveryFee > 0}
-                    onChange={e => setDeliveryFee(e.target.checked ? AIRPORT_DELIVERY_FEE_DZD : 0)}
+                    checked={airportFeeEnabled}
+                    onChange={e => toggleAirportFee(e.target.checked)}
                     className="w-4 h-4 accent-indigo-600"
                   />
-                  <span className="text-xs font-bold text-indigo-800">
-                    {deliveryFee > 0
-                      ? (lang === 'fr' ? 'Frais aéroport ajoutés' : 'رسوم المطار مضافة')
-                      : (lang === 'fr' ? 'Ajouter des frais aéroport' : 'إضافة رسوم المطار')}
+                  <span className={`text-xs font-bold ${airportFeeEnabled ? 'text-indigo-800' : 'text-slate-400'}`}>
+                    {airportFeeEnabled
+                      ? (lang === 'fr' ? 'Frais aéroport activés' : 'رسوم المطار مفعّلة')
+                      : (lang === 'fr' ? 'Frais aéroport désactivés' : 'رسوم المطار معطّلة')}
                   </span>
                 </label>
               </div>
 
-              {/* Lieu déduit du départ : affiché, jamais saisi deux fois. */}
-              <div className="rounded-lg bg-white border border-indigo-200 px-3 py-2">
-                <p className="text-[11px] font-bold text-indigo-800">
-                  {lang === 'fr' ? 'Lieu de départ de la réservation' : 'مكان انطلاق الحجز'}
-                </p>
+              {/* Lieu déduit du départ, avec reprise en main possible. */}
+              <div className="rounded-lg bg-white border border-indigo-200 px-3 py-2 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[11px] font-bold text-indigo-800">
+                    {lang === 'fr' ? 'Lieu de départ de la réservation' : 'مكان انطلاق الحجز'}
+                  </p>
+                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={placeIsAuto}
+                      onChange={e => setPlaceAuto(e.target.checked)}
+                      className="w-4 h-4 accent-indigo-600"
+                    />
+                    <span className={`text-[11px] font-bold ${placeIsAuto ? 'text-indigo-800' : 'text-slate-400'}`}>
+                      {lang === 'fr' ? 'Lieu automatique' : 'المكان تلقائي'}
+                    </span>
+                  </label>
+                </div>
+
                 <p className="text-sm font-black text-indigo-900">
                   📍 {departurePlace?.name
                     || (lang === 'fr' ? 'Aucune agence sélectionnée' : 'لم يتم اختيار وكالة')}
@@ -3830,11 +3895,29 @@ export const Step6FinalPricing: React.FC<{
                     <span className="ms-1 text-xs font-bold text-indigo-500">— {departurePlace.city}</span>
                   )}
                 </p>
-                <p className="text-[11px] font-medium text-indigo-700/80 mt-0.5">
-                  {lang === 'fr'
-                    ? 'Les frais de livraison suivent ce lieu de départ — il se change à l’étape 1.'
-                    : 'رسوم التوصيل تتبع مكان الانطلاق هذا — يمكن تغييره في الخطوة 1.'}
-                </p>
+
+                {placeIsAuto ? (
+                  <p className="text-[11px] font-medium text-indigo-700/80">
+                    {lang === 'fr'
+                      ? 'Les frais de livraison suivent ce lieu de départ — il se change à l’étape 1. Décochez « Lieu automatique » pour choisir un autre lieu.'
+                      : 'رسوم التوصيل تتبع مكان الانطلاق هذا — يمكن تغييره في الخطوة 1. ألغِ تحديد «المكان تلقائي» لاختيار مكان آخر.'}
+                  </p>
+                ) : (
+                  <div>
+                    <label className="block text-[11px] font-bold text-indigo-800 mb-1">
+                      {lang === 'fr' ? 'Lieu de livraison retenu' : 'مكان التوصيل المعتمد'}
+                    </label>
+                    <select
+                      value={airportId}
+                      onChange={e => setAirportId(e.target.value)}
+                      className="w-full p-2 border border-indigo-300 rounded-lg font-bold bg-white"
+                    >
+                      {DELIVERY_AIRPORTS.map(a => (
+                        <option key={a.id} value={a.id}>{lang === 'fr' ? a.fr : a.ar}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
 
               {deliveryFee > 0 && (
@@ -3859,19 +3942,19 @@ export const Step6FinalPricing: React.FC<{
               {deliveryDestination === 'other_airport' ? (
                 <p className="text-[12px] font-medium text-indigo-800">
                   🔵 {lang === 'fr'
-                    ? `Départ hors Alger (${departurePlaceLabel}) : tous les frais de livraison sont facturés au client, quelle que soit la durée de location — conservés intégralement par CAR SALAM.`
-                    : `انطلاق خارج الجزائر (${departurePlaceLabel}): كل رسوم التوصيل تُفوتر على العميل مهما كانت مدة الكراء — وتبقى بالكامل من حق CAR SALAM.`}
+                    ? `${placeIsAuto ? 'Départ hors Alger' : 'Lieu hors Alger'} (${departurePlaceLabel}) : tous les frais de livraison sont facturés au client, quelle que soit la durée de location — conservés intégralement par CAR SALAM.`
+                    : `${placeIsAuto ? 'انطلاق خارج الجزائر' : 'مكان خارج الجزائر'} (${departurePlaceLabel}): كل رسوم التوصيل تُفوتر على العميل مهما كانت مدة الكراء — وتبقى بالكامل من حق CAR SALAM.`}
                 </p>
               ) : isOwnerPayingAirport ? (
                 <p className="text-[12px] font-medium text-green-800">
                   🟢 {lang === 'fr'
-                    ? `Départ d'Alger (Houari Boumediene) · location de ${days} jour(s) (${deliveryThresholdDays} jours ou plus) : frais à la charge du propriétaire — non facturés au client, conservés par CAR SALAM.`
+                    ? `${placeIsAuto ? "Départ d'Alger" : 'Livraison à Alger'} (Houari Boumediene) · location de ${days} jour(s) (${deliveryThresholdDays} jours ou plus) : frais à la charge du propriétaire — non facturés au client, conservés par CAR SALAM.`
                     : `انطلاق من الجزائر (هواري بومدين) · كراء ${days} يوم (${deliveryThresholdDays} أيام أو أكثر): الرسوم على عاتق المالك — لا تُفوتر على العميل، وتبقى من حق CAR SALAM.`}
                 </p>
               ) : (
                 <p className="text-[12px] font-medium text-indigo-800">
                   🔵 {lang === 'fr'
-                    ? `Départ d'Alger (Houari Boumediene) · location de ${days} jour(s) (moins de ${deliveryThresholdDays}) : frais facturés au client, conservés intégralement par CAR SALAM.`
+                    ? `${placeIsAuto ? "Départ d'Alger" : 'Livraison à Alger'} (Houari Boumediene) · location de ${days} jour(s) (moins de ${deliveryThresholdDays}) : frais facturés au client, conservés intégralement par CAR SALAM.`
                     : `انطلاق من الجزائر (هواري بومدين) · كراء ${days} يوم (أقل من ${deliveryThresholdDays}): الرسوم تُفوتر على العميل، وتبقى بالكامل من حق CAR SALAM.`}
                   {deliveryFee > 0 && (
                     <span className="block mt-1 font-bold text-indigo-900" dir="ltr">

@@ -92,6 +92,10 @@ export const EditReservationForm: React.FC<EditReservationFormProps> = ({ lang, 
       // additionne les deux sources pour ne rien perdre à l'édition.
       deliveryFee: (reservation.deliveryFee || 0)
         + getReservationAirportFee(reservation.additionalServices),
+      // Réservation déjà enregistrée : on ne réactive jamais des frais
+      // d'aéroport que l'agence n'avait pas retenus.
+      airportFeeEnabled: ((reservation.deliveryFee || 0)
+        + getReservationAirportFee(reservation.additionalServices)) > 0,
       // Lieu de livraison mémorisé sur la réservation. Il est recalculé depuis
       // le lieu de départ dès que la liste des agences est chargée (étape de
       // tarification) ; cette valeur sert de repli pour les réservations déjà
@@ -330,9 +334,9 @@ export const EditReservationForm: React.FC<EditReservationFormProps> = ({ lang, 
       // réservation : hors Alger, ils sont facturés au client quelle que soit
       // la durée.
       const departurePlace = agencies?.find(a => a.id === formData.step1?.departureAgency) || null;
-      const deliveryAirportId = departurePlace
-        ? airportIdForPlace(departurePlace)
-        : (formData.step6?.deliveryAirportId || ALGER_AIRPORT_ID);
+      const deliveryAirportId = formData.step6?.deliveryPlaceAuto === false
+        ? (formData.step6?.deliveryAirportId || ALGER_AIRPORT_ID)
+        : (departurePlace ? airportIdForPlace(departurePlace) : (formData.step6?.deliveryAirportId || ALGER_AIRPORT_ID));
       const deliveryPaidByOwner = getDestinationFeePayer(
         airportDestination(deliveryAirportId),
         newTotalDays,
@@ -495,10 +499,12 @@ export const EditReservationForm: React.FC<EditReservationFormProps> = ({ lang, 
       // Update reservation services
       // Même source que le calcul ci-dessus : le lieu de départ.
       const editedDeparture = agencies?.find(a => a.id === formData.step1?.departureAgency) || null;
-      const editedAirportId = editedDeparture
-        ? airportIdForPlace(editedDeparture)
-        : (formData.step6?.deliveryAirportId || ALGER_AIRPORT_ID);
-      const editedPlaceLabel = editedDeparture?.name || airportLabel(editedAirportId, 'fr');
+      const editedAirportId = formData.step6?.deliveryPlaceAuto === false
+        ? (formData.step6?.deliveryAirportId || ALGER_AIRPORT_ID)
+        : (editedDeparture ? airportIdForPlace(editedDeparture) : (formData.step6?.deliveryAirportId || ALGER_AIRPORT_ID));
+      const editedPlaceLabel = formData.step6?.deliveryPlaceLabel
+        || editedDeparture?.name
+        || airportLabel(editedAirportId, 'fr');
       const services = [
         ...(formData.step5?.additionalServices || []).filter(sv => !isAgencyDeliveryService(sv)),
         ...deliverySelectionToServices(formData.step6?.agencyDelivery),
