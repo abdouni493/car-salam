@@ -265,7 +265,9 @@ export interface CommissionBreakdown {
   clientDelivery: number;
   /** Base réellement commissionnée = base − frais de livraison payés par le client. */
   commissionable: number;
-  /** Ce qui revient au propriétaire pour cette location. */
+  /** Part du propriétaire AVANT déduction de la livraison à sa charge. */
+  ownerBeforeDelivery: number;
+  /** Ce qui revient au propriétaire pour cette location (livraison déduite). */
   ownerPart: number;
   /** Ce qui revient à l'agence pour cette location. */
   agencyPart: number;
@@ -296,7 +298,10 @@ export const commissionBreakdown = (
     ownerDelivery,
     clientDelivery,
     commissionable: Math.max(0, base - clientDelivery),
-    ownerPart: Math.max(0, base - commission - ownerDelivery - clientDelivery),
+    ownerBeforeDelivery: Math.max(0, base - commission - clientDelivery),
+    // Peut devenir négatif : des frais de livraison supérieurs à la part du
+    // propriétaire restent dus par lui (on ne les efface pas).
+    ownerPart: base - commission - clientDelivery - ownerDelivery,
     agencyPart: commission + ownerDelivery + clientDelivery,
     rate: pct(commission, base),
     locked,
@@ -308,14 +313,17 @@ export const commissionBreakdown = (
  * Répartition INDÉPENDANTE agence / propriétaire d'un véhicule en conciergerie,
  * sur toute la période (locations terminées + en cours).
  *
- *  - Part agence  = commission + frais de livraison facturés au client
- *    (100 % CAR SALAM) + frais longue durée refacturés au propriétaire.
- *    Le forfait longue durée remplace l'ancienne « livraison à charge du
- *    propriétaire » (il ne faut pas compter les deux). Les dépenses du véhicule
- *    n'y touchent JAMAIS.
+ *  - Part agence  = commission
+ *                 + frais de livraison payés par le client (100 % CAR SALAM)
+ *                 + frais de livraison à la charge du propriétaire (aéroport
+ *                   d'Alger, locations >= 10 jours).
+ *    Les dépenses du véhicule n'y touchent JAMAIS.
  *  - Part propriétaire (brute) = CA − commission − frais de livraison client.
- *  - Part propriétaire (nette) = brute − frais longue durée − dépenses du véhicule.
- *    C'est le propriétaire qui supporte les dépenses de sa voiture.
+ *  - Part propriétaire (nette) = brute − livraison à sa charge − dépenses.
+ *
+ * Exemple : 11 jours à l'aéroport d'Alger, total 11 000 DA, commission 50 %,
+ * livraison 3 000 DA → brute 5 500 DA ; nette 5 500 − 3 000 = 2 500 DA ;
+ * agence 5 500 + 3 000 = 8 500 DA.
  *
  * Invariant : agencyPart + ownerNet + expenses = CA de la période.
  */
@@ -323,15 +331,16 @@ export interface ConsignmentSplit {
   /** CA des locations non annulées de la période. */
   gross: number;
   commission: number;
+  /** Frais de livraison à la charge du propriétaire — déduits de sa part. */
   ownerDelivery: number;
   /** Frais de livraison / restitution facturés au client — 100 % CAR SALAM. */
   clientDelivery: number;
-  /** Frais longue durée refacturés au propriétaire. */
-  longFee: number;
   /** Part de l'agence — indépendante des dépenses. */
   agencyPart: number;
-  /** Part du propriétaire avant frais longue durée et dépenses. */
+  /** Part du propriétaire avant livraison à sa charge et dépenses. */
   ownerGross: number;
+  /** Part du propriétaire après livraison, avant dépenses. */
+  ownerAfterDelivery: number;
   /** Dépenses du véhicule, déduites de la part du propriétaire. */
   expenses: number;
   /** Ce qui revient réellement au propriétaire (peut être négatif). */
@@ -344,32 +353,25 @@ export interface ConsignmentSplit {
 
 export const computeConsignmentSplit = (
   gains: Pick<VehicleGains, 'consignment' | 'expenses'>,
-  longFee = 0,
 ): ConsignmentSplit | null => {
   const c = gains.consignment;
   if (!c) return null;
-  const fee = Math.max(0, Number(longFee) || 0);
   const expenses = Number(gains.expenses) || 0;
   const commission = c.commissionTotal;
-  // Le forfait « longue durée » (fee) est la SEULE refacturation au propriétaire
-  // pour les locations ≥ seuil : il REMPLACE l'ancienne « livraison à charge du
-  // propriétaire ». Les additionner compterait deux fois les mêmes 3 000 DA
-  // (règle propriétaire : « la livraison ne doit pas être ajoutée une deuxième
-  // fois si le forfait par location est déjà comptabilisé »).
-  // Frais de livraison / restitution facturés au client (< 10 jours) : ils sont
-  // compris dans le CA mais reviennent à 100 % à CAR SALAM (règle client).
   const clientDelivery = c.clientDeliveryFeesAll;
-  const agencyPart = commission + clientDelivery + fee;
+  const ownerDelivery = c.ownerDeliveryFeesAll;
+  const agencyPart = commission + clientDelivery + ownerDelivery;
   const ownerGross = c.grossAll - commission - clientDelivery;
-  const ownerNet = ownerGross - fee - expenses;
+  const ownerAfterDelivery = ownerGross - ownerDelivery;
+  const ownerNet = ownerAfterDelivery - expenses;
   return {
     gross: c.grossAll,
     commission,
-    ownerDelivery: 0,                                // fusionnée dans le forfait longue durée
+    ownerDelivery,
     clientDelivery,
-    longFee: fee,
     agencyPart,
     ownerGross,
+    ownerAfterDelivery,
     expenses,
     ownerNet,
     agencyShare: pct(agencyPart, c.grossAll),

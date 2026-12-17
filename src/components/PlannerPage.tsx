@@ -27,7 +27,9 @@ import { getCars } from '../services/carService';
 import { supabase } from '../supabase';
 import { generateConditionsPrintHTML } from '../constants/ConditionsTemplates';
 import { generateContractHTML as buildContractHTML } from './ContractHTMLGenerator';
-import { getReservationDeliveryLines, deliveryLegLabel, isAgencyDeliveryService } from '../utils/agencyDelivery';
+import { getReservationDeliveryLines, deliveryLegLabel, isAgencyDeliveryService, getReservationPlaceLabel } from '../utils/agencyDelivery';
+import { reservationDeliveryFees } from '../utils/consignmentMath';
+import { airportLabel } from '../utils/deliveryFee';
 import { printHTMLDocument } from '../utils/printDocument';
 import {
   Modal, Button, ActionIcon, Section, Field, Input, Checkbox, Reveal,
@@ -2907,6 +2909,23 @@ export const PersonalizationModal: React.FC<{
     const returnDate = reservation?.step1?.returnDate || '';
     const days = reservation?.totalDays || 0;
     const pricePerDay = (reservation?.car as any)?.priceDay || (reservation?.car as any)?.price_per_day || 0;
+    // Frais de livraison : facturés au client (inclus dans le total) sauf à
+    // l'aéroport d'Alger pour 10 jours ou plus, où ils sont à la charge du
+    // propriétaire du véhicule et n'apparaissent qu'à titre d'information.
+    const invDelivery = reservationDeliveryFees(reservation);
+    const invPlace = getReservationPlaceLabel(reservation?.additionalServices) || airportLabel(invDelivery.airportId, 'fr');
+    const rentalHT = Math.max(0, subtotal - invDelivery.clientPaid);
+    const deliveryRows = invDelivery.total > 0 ? `
+            <tr>
+              <td>LIV</td>
+              <td class="left" colspan="5">Frais de livraison — ${invPlace}${
+                invDelivery.clientPaid > 0
+                  ? ' <span style="color:#92400e;font-size:10px;">(à la charge du client)</span>'
+                  : ` <span style="color:#047857;font-size:10px;">(aéroport d’Alger, ${days} jours ≥ 10 : offerte au client — ${invDelivery.ownerPaid.toLocaleString('fr-FR')} DA non facturés)</span>`
+              }</td>
+              <td>${invDelivery.clientPaid > 0 ? invDelivery.clientPaid.toLocaleString('fr-FR') + ' DA' : '—'}</td>
+              <td>${invDelivery.clientPaid.toLocaleString('fr-FR')} DA</td>
+            </tr>` : '';
 
     const html = `
     <!DOCTYPE html>
@@ -3081,14 +3100,17 @@ export const PersonalizationModal: React.FC<{
               <td>${returnDate}</td>
               <td>${days}</td>
               <td>${pricePerDay.toLocaleString('fr-FR')} DA</td>
-              <td>${subtotal.toLocaleString('fr-FR')} DA</td>
+              <td>${rentalHT.toLocaleString('fr-FR')} DA</td>
             </tr>
+            ${deliveryRows}
           </tbody>
         </table>
 
         <!-- TOTALS -->
         <div class="totals-wrapper">
           <table class="totals-table">
+            ${invDelivery.clientPaid > 0 ? `<tr><td>LOCATION :</td><td>${rentalHT.toLocaleString('fr-FR')} DA</td></tr>
+            <tr><td>FRAIS DE LIVRAISON :</td><td>${invDelivery.clientPaid.toLocaleString('fr-FR')} DA</td></tr>` : ''}
             <tr><td>TOTAL HT :</td><td>${subtotal.toLocaleString('fr-FR')} DA</td></tr>
             <tr><td>TVA (19%) :</td><td>${tvaAmount.toLocaleString('fr-FR')} DA</td></tr>
             <tr><td>TIMBRE :</td><td>${timbre.toLocaleString('fr-FR')} DA</td></tr>

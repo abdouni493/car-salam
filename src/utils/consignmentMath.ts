@@ -13,10 +13,13 @@ export const normalizeCommissionType = (raw: any): CommissionType =>
  *  - trigger `snapshot_reservation_commission` : à la clôture d'une location,
  *    commission = total_price × valeur/100 (percentage) ou montant fixe (amount),
  *    figée dans `reservations.commission_amount` ;
- *  - RÈGLE CAR SALAM : les frais de livraison / restitution (aéroport d'Alger,
- *    autres aéroports, inter-wilayas) reviennent à 100 % à l'agence. Ils sont donc RETIRÉS de la
- *    base de commission : le propriétaire ne touche aucune part des frais, que
- *    ce soit le client (< 10 jours) ou lui-même (>= 10 jours) qui les règle.
+ *  - RÈGLE CAR SALAM : les frais de livraison / restitution reviennent à 100 %
+ *    à l'agence. Ils sont donc RETIRÉS de la base de commission : le
+ *    propriétaire ne touche aucune part des frais.
+ *      · Aéroport d'Alger, < 10 jours, et TOUT autre lieu : payés par le
+ *        client, inclus dans `total_price`, retirés de la base.
+ *      · Aéroport d'Alger, >= 10 jours : NON inclus dans `total_price` (le
+ *        client ne les paie pas) et DÉDUITS de la part du propriétaire.
  *  - vue `consignment_earnings` :
  *      gross_revenue      = Σ total_price               (status = completed)
  *      agency_commission  = Σ commission_amount         (status = completed)
@@ -35,7 +38,8 @@ export const normalizeCommissionType = (raw: any): CommissionType =>
  *
  * Le payeur dépend du LIEU retenu, pour les deux sources à la fois : à
  * l'aéroport d'Alger (Houari Boumediene) la durée décide (< 10 j : client ;
- * >= 10 j : propriétaire) ; tout autre aéroport est TOUJOURS facturé au client.
+ * >= 10 j : propriétaire) ; toute agence et tout autre aéroport sont TOUJOURS
+ * facturés au client.
  * Le montant, lui, est dans tous les cas acquis à CAR SALAM.
  */
 export const reservationDeliveryFees = (
@@ -103,7 +107,19 @@ export const reservationCommission = (
     return estimateCommission(reservation, owner);
   }
   if (reservation.commissionAmount != null && reservation.commissionAmount > 0) {
-    return Number(reservation.commissionAmount);
+    const frozen = Number(reservation.commissionAmount);
+    // Barème en % : le snapshot de la base est calculé sur `total_price`, frais
+    // de livraison du client COMPRIS. Ces frais revenant à 100 % à CAR SALAM,
+    // on rapplique le taux figé (snapshot / total) à la base hors livraison —
+    // sinon le propriétaire paierait une commission sur des frais qu'il ne
+    // touche pas.
+    const total = Number(reservation.totalPrice) || 0;
+    const clientDelivery = reservationDeliveryFees(reservation).clientPaid;
+    if (owner.commissionType === 'percentage' && clientDelivery > 0 && total > 0) {
+      const frozenRate = frozen / total;
+      return Math.round(commissionBase(reservation) * frozenRate * 100) / 100;
+    }
+    return frozen;
   }
   return estimateCommission(reservation, owner);
 };

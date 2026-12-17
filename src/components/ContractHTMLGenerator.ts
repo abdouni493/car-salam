@@ -4,7 +4,7 @@ import {
   getReservationPlaceLabel,
 } from '../utils/agencyDelivery';
 import {
-  getDeliveryFeePayer, getDestinationFeePayer, airportDestination, airportLabel,
+  getDestinationFeePayer, airportDestination, airportLabel,
 } from '../utils/deliveryFee';
 
 /**
@@ -82,38 +82,62 @@ export const generateContractHTML = (
       : 'قبل استلام السيارة قام المستأجر بفحص السيارة من الداخل والخارج، وأي شيء يكون بحوزته في مدة استئجارها يكون مخالفة للقانون والعقوبات',
     deliveryFee: isFrench ? 'Frais de livraison' : 'رسوم التوصيل',
     airportDelivery: isFrench ? "Livraison aéroport" : 'التوصيل إلى المطار',
-    deliveryByOwner: isFrench ? 'À la charge de l\'agence' : 'على عاتق الوكالة',
-    deliveryByClient: isFrench ? 'À la charge du client' : 'على عاتق العميل',
+    deliveryByOwner: isFrench
+      ? "Aéroport d'Alger, 10 jours ou plus : non facturée au client"
+      : 'مطار الجزائر، 10 أيام أو أكثر: لا تُفوتر على العميل',
+    deliveryByClient: isFrench ? 'À la charge du client — incluse dans le total' : 'على عاتق العميل — ضمن الإجمالي',
+    deliveryOffered: isFrench ? 'Offerte' : 'مجانية',
+    rentalAmount: isFrench ? 'Location (hors livraison)' : 'الكراء (دون التوصيل)',
+    totalToPay: isFrench ? 'Total à payer' : 'المجموع المستحق',
   };
 
-  // Frais de livraison à l'aéroport : montant, lieu et payeur.
+  // Frais de livraison : montant, lieu et payeur.
   // RÈGLE CAR SALAM — aéroport d'ALGER : facturés au client en dessous de
-  // 10 jours, à la charge du propriétaire du véhicule au-delà. TOUT AUTRE
-  // AÉROPORT : facturés au client, quelle que soit la durée.
+  // 10 jours (ajoutés au total), à la charge du propriétaire du véhicule à
+  // partir de 10 jours (non facturés au client). TOUTE AUTRE AGENCE et TOUT
+  // AUTRE AÉROPORT : facturés au client, quelle que soit la durée.
   const rentalDays = Number(reservation?.totalDays) || 0;
   const airportId = getReservationAirportId(reservation?.additionalServices);
+  const deliveryPayer = getDestinationFeePayer(airportDestination(airportId), rentalDays);
+  const deliveryPaidByOwner = deliveryPayer === 'owner';
+  const placeLabel = getReservationPlaceLabel(reservation?.additionalServices) || airportLabel(airportId, templateLang);
+  const fmtDa = (n: number) => `${ltr(Math.round(n).toLocaleString('fr-FR'))} DA`;
+  const payerText = deliveryPaidByOwner ? labels.deliveryByOwner : labels.deliveryByClient;
   const deliveryFeeDzd = (Number(reservation?.deliveryFee) || 0)
     + getReservationAirportFee(reservation?.additionalServices);
-  const airportPaidByOwner =
-    getDestinationFeePayer(airportDestination(airportId), rentalDays) === 'owner';
   const deliveryFeeText = showDeliveryFees && deliveryFeeDzd > 0
-    ? `${ltr(Math.round(deliveryFeeDzd).toLocaleString('fr-FR'))} DA — ${
-        getReservationPlaceLabel(reservation?.additionalServices) || airportLabel(airportId, templateLang)} — ${
-        airportPaidByOwner ? labels.deliveryByOwner : labels.deliveryByClient
-      }`
+    ? `${deliveryPaidByOwner ? labels.deliveryOffered : fmtDa(deliveryFeeDzd)} — ${placeLabel} — ${payerText}`
     : '';
-  // Livraison d'agence (aller / retour) : règle des 10 jours.
-  const deliveryPaidByOwner = getDeliveryFeePayer(rentalDays) === 'owner';
-  // Frais de livraison d'agence (aller / retour), enregistrés comme services.
+  // Frais de livraison d'agence (aller / retour), enregistrés comme services :
+  // même lieu, même payeur.
   const agencyDeliveryLines = showDeliveryFees
     ? getReservationDeliveryLines(reservation?.additionalServices)
     : [];
-  const agencyDeliveryPayerLabel = deliveryPaidByOwner ? labels.deliveryByOwner : labels.deliveryByClient;
   const agencyDeliveryCells = agencyDeliveryLines.map(l => `
             <div class="meta-cell">
               <span class="meta-label">🚚 ${deliveryLegLabel(l.leg, templateLang)}</span>
-              <span class="meta-value">${ltr(Math.round(l.amount).toLocaleString('fr-FR'))} DA — ${agencyDeliveryPayerLabel}</span>
+              <span class="meta-value">${deliveryPaidByOwner ? labels.deliveryOffered : fmtDa(l.amount)} — ${payerText}</span>
             </div>`).join('');
+  // Récapitulatif des montants : location + livraison = total payé par le client.
+  const clientDeliveryDzd = deliveryPaidByOwner
+    ? 0
+    : deliveryFeeDzd + agencyDeliveryLines.reduce((sum, l) => sum + l.amount, 0);
+  const contractTotalDzd = Number(reservation?.totalPrice) || 0;
+  const deliverySummaryCells = showDeliveryFees && (deliveryFeeDzd > 0 || agencyDeliveryLines.length > 0)
+    ? `
+            <div class="meta-cell">
+              <span class="meta-label">${labels.rentalAmount}</span>
+              <span class="meta-value">${fmtDa(Math.max(0, contractTotalDzd - clientDeliveryDzd))}</span>
+            </div>
+            <div class="meta-cell">
+              <span class="meta-label">${labels.deliveryFee}</span>
+              <span class="meta-value">${clientDeliveryDzd > 0 ? `+ ${fmtDa(clientDeliveryDzd)}` : labels.deliveryOffered}</span>
+            </div>
+            <div class="meta-cell">
+              <span class="meta-label">${labels.totalToPay}</span>
+              <span class="meta-value">${fmtDa(contractTotalDzd)}</span>
+            </div>`
+    : '';
 
   const termsList = isFrench
     ? [
@@ -469,13 +493,17 @@ export const generateContractHTML = (
           ${deliveryFeeText ? `
           <div class="period-row" style="grid-template-columns: 1fr; border-top: 1px solid var(--border);">
             <div class="meta-cell">
-              <span class="meta-label">🚚 ${labels.airportDelivery}</span>
+              <span class="meta-label">🚚 ${labels.deliveryFee}</span>
               <span class="meta-value">${deliveryFeeText}</span>
             </div>
           </div>` : ''}
           ${agencyDeliveryCells ? `
           <div class="period-row" style="grid-template-columns: repeat(${agencyDeliveryLines.length}, 1fr); border-top: 1px solid var(--border);">
             ${agencyDeliveryCells}
+          </div>` : ''}
+          ${deliverySummaryCells ? `
+          <div class="period-row" style="grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--border);">
+            ${deliverySummaryCells}
           </div>` : ''}
         </div>
 

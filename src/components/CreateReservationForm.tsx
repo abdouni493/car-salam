@@ -18,7 +18,7 @@ import {
   airportMarkerService,
 } from '../utils/agencyDelivery';
 import { motion, AnimatePresence } from 'motion/react';
-import { ArrowLeft, ArrowRight, Calendar, Clock, MapPin, Car as CarIcon, User, CreditCard, CheckCircle, Plus, Search, X, Camera, Fuel, AlertTriangle, Check, Upload } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Calendar, Clock, MapPin, Car as CarIcon, User, CreditCard, CheckCircle, Plus, Search, X, Camera, Fuel, AlertTriangle, Check, Upload, Truck, Plane, Percent, ShieldCheck, Receipt, Wallet, ClipboardCheck, Wrench, Sparkles } from 'lucide-react';
 import { AGENCIES, CAR_IMAGES } from '../constants';
 import { DatabaseService } from '../services/DatabaseService';
 import { ReservationsService } from '../services/ReservationsService';
@@ -34,6 +34,38 @@ interface CreateReservationFormProps {
   initialData?: Partial<ReservationDetails>;
   user?: any;
 }
+
+/** En-tête homogène des étapes de l'assistant : pastille d'icône + titre + aide. */
+const StepTitle: React.FC<{
+  icon: React.ElementType;
+  title: string;
+  subtitle?: string;
+  tone?: 'blue' | 'emerald' | 'amber' | 'violet' | 'cyan' | 'rose';
+  children?: React.ReactNode;
+}> = ({ icon: Icon, title, subtitle, tone = 'blue', children }) => {
+  const tones: Record<string, string> = {
+    blue: 'from-saas-primary-via to-saas-primary-end shadow-blue-200',
+    emerald: 'from-emerald-500 to-teal-600 shadow-emerald-200',
+    amber: 'from-amber-400 to-orange-500 shadow-amber-200',
+    violet: 'from-violet-500 to-fuchsia-600 shadow-violet-200',
+    cyan: 'from-cyan-500 to-sky-600 shadow-cyan-200',
+    rose: 'from-rose-500 to-pink-600 shadow-rose-200',
+  };
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-5">
+      <div className="flex items-center gap-3.5">
+        <span className={`flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-lg ${tones[tone]}`}>
+          <Icon className="h-6 w-6" />
+        </span>
+        <div>
+          <h3 className="text-xl font-black tracking-tight text-slate-900 sm:text-2xl">{title}</h3>
+          {subtitle && <p className="text-sm font-medium text-slate-500">{subtitle}</p>}
+        </div>
+      </div>
+      {children}
+    </div>
+  );
+};
 
 export const CreateReservationForm: React.FC<CreateReservationFormProps> = ({ lang, onBack, inspectionMode = false, initialData, user }) => {
   const [currentStep, setCurrentStep] = useState(inspectionMode ? 3 : 1);
@@ -167,13 +199,29 @@ export const CreateReservationForm: React.FC<CreateReservationFormProps> = ({ la
 
   const totalSteps = 6;
   const steps = [
-    { id: 1, title: lang === 'fr' ? 'Dates & Lieux' : 'التواريخ والأماكن', icon: '📅' },
-    { id: 2, title: lang === 'fr' ? 'Sélection Véhicule' : 'اختيار المركبة', icon: '🚗' },
-    { id: 3, title: lang === 'fr' ? 'Inspection Départ' : 'فحص المغادرة', icon: '🔍' },
-    { id: 4, title: lang === 'fr' ? 'Client' : 'العميل', icon: '👤' },
-    { id: 5, title: lang === 'fr' ? 'Services Supplémentaires' : 'الخدمات الإضافية', icon: '🛠️' },
-    { id: 6, title: lang === 'fr' ? 'Tarification Finale' : 'التسعير النهائي', icon: '💰' }
+    { id: 1, title: lang === 'fr' ? 'Dates & Lieux' : 'التواريخ والأماكن', hint: lang === 'fr' ? 'Période et agences' : 'الفترة والوكالات', Icon: Calendar },
+    { id: 2, title: lang === 'fr' ? 'Véhicule' : 'المركبة', hint: lang === 'fr' ? 'Choix de la voiture' : 'اختيار السيارة', Icon: CarIcon },
+    { id: 3, title: lang === 'fr' ? 'Inspection' : 'الفحص', hint: lang === 'fr' ? 'État au départ' : 'الحالة عند المغادرة', Icon: ClipboardCheck },
+    { id: 4, title: lang === 'fr' ? 'Client' : 'العميل', hint: lang === 'fr' ? 'Locataire' : 'المستأجر', Icon: User },
+    { id: 5, title: lang === 'fr' ? 'Services' : 'الخدمات', hint: lang === 'fr' ? 'Options & extras' : 'الخيارات والإضافات', Icon: Wrench },
+    { id: 6, title: lang === 'fr' ? 'Tarification' : 'التسعير', hint: lang === 'fr' ? 'Vérification finale' : 'التحقق النهائي', Icon: Receipt },
   ];
+
+  // Résumé affiché au-dessus de chaque étape : l'agent voit en permanence ce
+  // qui a déjà été saisi.
+  const summaryDays = (() => {
+    const d1 = formData.step1?.departureDate, d2 = formData.step1?.returnDate;
+    if (!d1 || !d2) return 0;
+    const n = Math.ceil((new Date(d2).getTime() - new Date(d1).getTime()) / 86400000);
+    return Number.isFinite(n) ? Math.max(1, n) : 0;
+  })();
+  const summaryCar = formData.step2?.selectedCar;
+  const summaryClient = formData.step4?.selectedClient;
+  const summaryTotal = Number(formData.step6?.totalPrice) || 0;
+  const goToStep = (id: number) => {
+    if (inspectionMode) return;
+    if (id >= 1 && id <= totalSteps) setCurrentStep(id);
+  };
 
   /**
    * Le mode inspection n'est pas un assistant : c'est un écran unique.
@@ -549,7 +597,7 @@ export const CreateReservationForm: React.FC<CreateReservationFormProps> = ({ la
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* Toast de succès — affiché juste avant le retour au planificateur */}
       <AnimatePresence>
         {successMessage && (
@@ -565,60 +613,109 @@ export const CreateReservationForm: React.FC<CreateReservationFormProps> = ({ la
         )}
       </AnimatePresence>
 
-      {/* Header */}
-      <div className="bg-gradient-to-r from-blue-600 to-purple-600 rounded-2xl p-6 text-white">
-        <div className="flex items-center justify-between">
-          <button
-            onClick={onBack}
-            className="flex items-center gap-2 text-white hover:text-blue-200 font-bold"
-          >
-            <ArrowLeft className="w-5 h-5" />
-            {lang === 'fr' ? 'Retour' : 'العودة'}
-          </button>
-          <div>
-            <h2 className="text-3xl font-black text-white uppercase tracking-tighter">
-              {inspectionMode
-                ? `🔍 ${lang === 'fr' ? 'Inspection de Départ' : 'فحص المغادرة'}`
-                : `➕ ${lang === 'fr' ? 'Nouvelle Réservation' : 'حجز جديد'}`}
-            </h2>
-            <p className="text-white font-bold uppercase text-[10px] tracking-widest">
-              {inspectionMode
-                ? (lang === 'fr'
-                    ? 'Remplissez la check-list puis enregistrez pour confirmer'
-                    : 'املأ قائمة الفحص ثم احفظ للتأكيد')
-                : `${lang === 'fr' ? 'Étape' : 'الخطوة'} ${currentStep} ${lang === 'fr' ? 'sur' : 'من'} 6`}
-            </p>
+      {/* ── En-tête ─────────────────────────────────────────────────────── */}
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-saas-primary-start via-saas-primary-via to-saas-primary-end p-6 text-white shadow-xl">
+        <div className="pointer-events-none absolute -end-20 -top-20 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-24 start-1/3 h-48 w-48 rounded-full bg-cyan-300/20 blur-3xl" />
+        <div className="relative flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <button
+              onClick={onBack}
+              className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/25 transition hover:bg-white/25"
+              title={lang === 'fr' ? 'Retour' : 'العودة'}
+            >
+              <ArrowLeft className="h-5 w-5 rtl:rotate-180" />
+            </button>
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-white/60">
+                {inspectionMode
+                  ? (lang === 'fr' ? 'Remplissez la check-list puis enregistrez' : 'املأ قائمة الفحص ثم احفظ')
+                  : `${lang === 'fr' ? 'Étape' : 'الخطوة'} ${currentStep} / ${totalSteps} · ${steps[currentStep - 1]?.hint}`}
+              </p>
+              <h2 className="text-2xl font-black tracking-tight sm:text-3xl">
+                {inspectionMode
+                  ? (lang === 'fr' ? 'Inspection de départ' : 'فحص المغادرة')
+                  : (lang === 'fr' ? 'Nouvelle réservation' : 'حجز جديد')}
+              </h2>
+            </div>
           </div>
+          {!inspectionMode && (
+            <div className="flex items-center gap-3">
+              <div className="text-end">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-white/60">{lang === 'fr' ? 'Progression' : 'التقدم'}</p>
+                <p className="text-xl font-black">{Math.round((currentStep / totalSteps) * 100)}%</p>
+              </div>
+              <div className="h-12 w-12 rounded-full p-1" style={{ background: `conic-gradient(#34d399 ${(currentStep / totalSteps) * 360}deg, rgba(255,255,255,0.2) 0deg)` }}>
+                <div className="flex h-full w-full items-center justify-center rounded-full bg-saas-primary-start text-sm font-black">{currentStep}</div>
+              </div>
+            </div>
+          )}
         </div>
+
+        {/* Résumé de la saisie */}
+        {!inspectionMode && (
+          <div className="relative mt-5 flex flex-wrap gap-2 text-xs font-bold">
+            <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 ring-1 ${summaryDays ? 'bg-white/15 ring-white/25' : 'bg-white/5 text-white/50 ring-white/10'}`}>
+              <Calendar className="h-3.5 w-3.5" />
+              {summaryDays
+                ? <span dir="ltr">{formData.step1?.departureDate} → {formData.step1?.returnDate} · {summaryDays} {lang === 'fr' ? 'j' : 'ي'}</span>
+                : (lang === 'fr' ? 'Dates à choisir' : 'التواريخ غير محددة')}
+            </span>
+            <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 ring-1 ${summaryCar ? 'bg-white/15 ring-white/25' : 'bg-white/5 text-white/50 ring-white/10'}`}>
+              <CarIcon className="h-3.5 w-3.5" />
+              {summaryCar ? `${summaryCar.brand} ${summaryCar.model}` : (lang === 'fr' ? 'Véhicule à choisir' : 'المركبة غير محددة')}
+            </span>
+            <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 ring-1 ${summaryClient ? 'bg-white/15 ring-white/25' : 'bg-white/5 text-white/50 ring-white/10'}`}>
+              <User className="h-3.5 w-3.5" />
+              {summaryClient ? `${summaryClient.firstName} ${summaryClient.lastName}` : (lang === 'fr' ? 'Client à choisir' : 'العميل غير محدد')}
+            </span>
+            {summaryTotal > 0 && currentStep === totalSteps && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/25 px-3 py-1.5 ring-1 ring-emerald-200/40">
+                <Receipt className="h-3.5 w-3.5" />
+                {summaryTotal.toLocaleString('fr-FR')} DA
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* Progress Bar — sans objet en mode inspection : il n'y a qu'un seul écran. */}
+      {/* ── Étapes — sans objet en mode inspection : un seul écran ────────── */}
       {!inspectionMode && (
-        <div className="bg-white rounded-2xl shadow-lg p-6 border border-slate-200">
-          <div className="flex items-center justify-between mb-4">
-            {steps.map((step) => (
-              <div key={step.id} className="flex flex-col items-center flex-1">
-                <div className={`w-12 h-12 rounded-full flex items-center justify-center font-bold text-lg mb-2 transition-colors ${
-                  step.id < currentStep ? 'bg-green-500 text-white' :
-                  step.id === currentStep ? 'bg-blue-500 text-white' :
-                  'bg-slate-200 text-slate-500'
-                }`}>
-                  {step.id < currentStep ? <CheckCircle className="w-6 h-6" /> : step.icon}
-                </div>
-                <p className={`text-xs font-bold text-center ${
-                  step.id <= currentStep ? 'text-slate-900' : 'text-slate-500'
-                }`}>
-                  {step.title}
-                </p>
-              </div>
-            ))}
-          </div>
-          <div className="w-full bg-slate-200 rounded-full h-2">
-            <div
-              className="bg-gradient-to-r from-blue-500 to-purple-500 h-2 rounded-full transition-all duration-300"
-              style={{ width: `${(currentStep / totalSteps) * 100}%` }}
-            />
-          </div>
+        <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <ol className="flex items-start">
+            {steps.map((step, idx) => {
+              const done = step.id < currentStep;
+              const active = step.id === currentStep;
+              const StepIcon = step.Icon;
+              return (
+                <li key={step.id} className="relative flex flex-1 flex-col items-center">
+                  {idx < steps.length - 1 && (
+                    <span className="absolute top-5 start-1/2 h-1 w-full rounded-full bg-slate-100">
+                      <span className={`block h-full rounded-full bg-gradient-to-r from-emerald-400 to-cyan-500 transition-all duration-500 ${done ? 'w-full' : 'w-0'}`} />
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => goToStep(step.id)}
+                    className={`relative z-10 flex h-10 w-10 items-center justify-center rounded-2xl transition-all ${
+                      done
+                        ? 'bg-gradient-to-br from-emerald-400 to-teal-500 text-white shadow-md shadow-emerald-200 hover:scale-105'
+                        : active
+                          ? 'bg-gradient-to-br from-saas-primary-via to-saas-primary-end text-white shadow-lg shadow-blue-200 ring-4 ring-blue-100 scale-110'
+                          : 'bg-slate-100 text-slate-400 hover:bg-slate-200'
+                    }`}
+                    title={step.title}
+                  >
+                    {done ? <Check className="h-5 w-5" /> : <StepIcon className="h-5 w-5" />}
+                  </button>
+                  <p className={`mt-2 hidden text-center text-xs font-black sm:block ${active ? 'text-blue-700' : done ? 'text-slate-800' : 'text-slate-400'}`}>
+                    {step.title}
+                  </p>
+                  <p className="hidden text-center text-[10px] font-semibold text-slate-400 lg:block">{step.hint}</p>
+                </li>
+              );
+            })}
+          </ol>
         </div>
       )}
 
@@ -630,9 +727,9 @@ export const CreateReservationForm: React.FC<CreateReservationFormProps> = ({ la
           animate={{ opacity: 1, x: 0 }}
           exit={{ opacity: 0, x: -20 }}
           transition={{ duration: 0.3 }}
-          className="bg-white rounded-2xl shadow-lg border border-slate-200"
+          className={currentStep === totalSteps && !inspectionMode ? '' : 'rounded-3xl border border-slate-200 bg-white shadow-sm'}
         >
-          <div className="p-8">
+          <div className={currentStep === totalSteps && !inspectionMode ? '' : 'p-5 sm:p-8'}>
             {currentStep === 1 && <Step1DatesLocations lang={lang} formData={formData} setFormData={setFormData} agencies={agencies} isLoadingAgencies={isLoadingAgencies} inspectionMode={inspectionMode} initialData={initialData} />}
             {currentStep === 2 && <Step2VehicleSelection lang={lang} formData={formData} setFormData={setFormData} />}
             {currentStep === 3 && <Step3DepartureInspection lang={lang} formData={formData} setFormData={setFormData} />}
@@ -646,26 +743,29 @@ export const CreateReservationForm: React.FC<CreateReservationFormProps> = ({ la
       {/* Statut résultant — annoncé avant la soumission pour éviter la surprise. */}
       {(inspectionMode || currentStep === totalSteps) && (
         <div
-          className={`rounded-2xl p-5 border-2 ${
-            resolvedStatus === 'confirmed'
-              ? 'bg-green-50 border-green-300'
-              : 'bg-amber-50 border-amber-300'
+          className={`flex items-start gap-3 rounded-2xl p-4 ring-1 ${
+            resolvedStatus === 'confirmed' ? 'bg-emerald-50 ring-emerald-200' : 'bg-amber-50 ring-amber-200'
           }`}
         >
-          <p className={`font-black text-sm ${resolvedStatus === 'confirmed' ? 'text-green-900' : 'text-amber-900'}`}>
-            {resolvedStatus === 'confirmed'
-              ? (lang === 'fr' ? '✅ Statut : Confirmée' : '✅ الحالة: مؤكد')
-              : (lang === 'fr' ? '⏳ Statut : En attente' : '⏳ الحالة: قيد الانتظار')}
-          </p>
-          <p className={`text-xs font-bold mt-1 ${resolvedStatus === 'confirmed' ? 'text-green-700' : 'text-amber-700'}`}>
-            {resolvedStatus === 'confirmed'
-              ? (lang === 'fr'
-                  ? 'La check-list d\'inspection de départ a été remplie : la réservation sera enregistrée comme confirmée.'
-                  : 'تم ملء قائمة فحص المغادرة: سيتم حفظ الحجز كمؤكد.')
-              : (lang === 'fr'
-                  ? 'Cochez au moins un point de la check-list d\'inspection pour pouvoir enregistrer : la réservation restera en attente jusque-là.'
-                  : 'حدد عنصرًا واحدًا على الأقل من قائمة الفحص لتتمكن من الحفظ: سيبقى الحجز قيد الانتظار حتى ذلك الحين.')}
-          </p>
+          <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${resolvedStatus === 'confirmed' ? 'bg-emerald-500 text-white' : 'bg-amber-400 text-white'}`}>
+            {resolvedStatus === 'confirmed' ? <CheckCircle className="h-5 w-5" /> : <Clock className="h-5 w-5" />}
+          </span>
+          <div>
+            <p className={`text-sm font-black ${resolvedStatus === 'confirmed' ? 'text-emerald-900' : 'text-amber-900'}`}>
+              {resolvedStatus === 'confirmed'
+                ? (lang === 'fr' ? 'Statut : Confirmée' : 'الحالة: مؤكد')
+                : (lang === 'fr' ? 'Statut : En attente' : 'الحالة: قيد الانتظار')}
+            </p>
+            <p className={`mt-0.5 text-xs font-semibold ${resolvedStatus === 'confirmed' ? 'text-emerald-700' : 'text-amber-700'}`}>
+              {resolvedStatus === 'confirmed'
+                ? (lang === 'fr'
+                    ? 'La check-list d\'inspection de départ a été remplie : la réservation sera enregistrée comme confirmée.'
+                    : 'تم ملء قائمة فحص المغادرة: سيتم حفظ الحجز كمؤكد.')
+                : (lang === 'fr'
+                    ? 'Cochez au moins un point de la check-list d\'inspection pour pouvoir enregistrer : la réservation restera en attente jusque-là.'
+                    : 'حدد عنصرًا واحدًا على الأقل من قائمة الفحص لتتمكن من الحفظ: سيبقى الحجز قيد الانتظار حتى ذلك الحين.')}
+            </p>
+          </div>
         </div>
       )}
 
@@ -702,34 +802,42 @@ export const CreateReservationForm: React.FC<CreateReservationFormProps> = ({ la
           </button>
         </div>
       ) : (
-        <div className="flex justify-between">
+        <div className="sticky bottom-3 z-20 flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/90 p-3 shadow-lg backdrop-blur">
           <button
             onClick={handlePrevious}
             disabled={currentStep === 1}
-            className={`flex items-center gap-2 px-6 py-3 rounded-lg font-bold transition-colors ${
+            className={`flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-bold transition-colors ${
               currentStep === 1
-                ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                : 'bg-slate-600 hover:bg-slate-700 text-white'
+                ? 'cursor-not-allowed bg-slate-100 text-slate-300'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
             }`}
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
             {lang === 'fr' ? 'Précédent' : 'السابق'}
           </button>
 
+          <div className="hidden items-center gap-1.5 sm:flex">
+            {steps.map(st => (
+              <span
+                key={st.id}
+                className={`h-2 rounded-full transition-all ${st.id === currentStep ? 'w-8 bg-blue-600' : st.id < currentStep ? 'w-2 bg-emerald-400' : 'w-2 bg-slate-200'}`}
+              />
+            ))}
+          </div>
+
           {currentStep < totalSteps ? (
-            <button
-              onClick={handleNext}
-              className="btn-saas-primary"
-            >
+            <button onClick={handleNext} className="btn-saas-primary">
               {lang === 'fr' ? 'Suivant' : 'التالي'}
-              <ArrowRight className="w-4 h-4" />
+              <span className="hidden sm:inline opacity-80">· {steps[currentStep]?.title}</span>
+              <ArrowRight className="h-4 w-4 rtl:rotate-180" />
             </button>
           ) : (
             <button
               onClick={handleSubmit}
-              className="btn-saas-primary flex items-center gap-2"
+              className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 px-6 py-3 text-sm font-black text-white shadow-lg shadow-emerald-200 transition hover:-translate-y-0.5 hover:shadow-xl"
             >
-              ✅ {lang === 'fr' ? 'Créer Réservation' : 'إنشاء الحجز'}
+              <CheckCircle className="h-5 w-5" />
+              {lang === 'fr' ? 'Créer la réservation' : 'إنشاء الحجز'}
             </button>
           )}
         </div>
@@ -752,20 +860,23 @@ export const Step1DatesLocations: React.FC<{
 
   return (
     <div className="space-y-8">
-      <h3 className="text-2xl font-black text-slate-900">
-        📅 {lang === 'fr' ? 'Dates et Lieux de Location' : 'تواريخ وأماكن التأجير'}
-      </h3>
+      <StepTitle
+        icon={Calendar}
+        tone="blue"
+        title={lang === 'fr' ? 'Dates et lieux de location' : 'تواريخ وأماكن التأجير'}
+        subtitle={lang === 'fr' ? "Choisissez la période et les agences de départ et de retour — le lieu de départ décide aussi des frais de livraison." : 'اختر الفترة ووكالتي الانطلاق والعودة — مكان الانطلاق يحدد أيضًا رسوم التوصيل.'}
+      />
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Departure */}
-        <div className="space-y-4">
-          <h4 className="text-lg font-black text-green-700 flex items-center gap-2">
-            <MapPin className="w-5 h-5" />
+        <div className="space-y-4 rounded-2xl border border-emerald-200 bg-emerald-50/40 p-5 shadow-sm">
+          <h4 className="flex items-center gap-2 text-base font-black text-emerald-800">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500 text-white"><MapPin className="h-4 w-4" /></span>
             {lang === 'fr' ? 'Départ' : 'المغادرة'}
           </h4>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block font-bold text-slate-900 mb-2">
+              <label className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-500">
                 📅 {lang === 'fr' ? 'Date' : 'التاريخ'}
               </label>
               <input
@@ -775,11 +886,11 @@ export const Step1DatesLocations: React.FC<{
                   ...prev,
                   step1: { ...prev.step1!, departureDate: e.target.value }
                 }))}
-                className="w-full p-3 border border-slate-200 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                className="w-full rounded-xl border border-slate-200 bg-white p-3 font-semibold text-slate-900 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
               />
             </div>
             <div>
-              <label className="block font-bold text-slate-900 mb-2">
+              <label className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-500">
                 🕐 {lang === 'fr' ? 'Heure' : 'الوقت'}
               </label>
               <input
@@ -789,12 +900,12 @@ export const Step1DatesLocations: React.FC<{
                   ...prev,
                   step1: { ...prev.step1!, departureTime: e.target.value }
                 }))}
-                className="w-full p-3 border border-slate-200 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                className="w-full rounded-xl border border-slate-200 bg-white p-3 font-semibold text-slate-900 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
               />
             </div>
           </div>
           <div>
-            <label className="block font-bold text-slate-900 mb-2">
+            <label className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-500">
               📍 {lang === 'fr' ? 'Lieu de Prise en Charge' : 'مكان الاستلام'}
             </label>
             {inspectionMode && initialData && initialData.status === 'accepted' ? (
@@ -838,7 +949,7 @@ export const Step1DatesLocations: React.FC<{
                   }));
                 }}
                 disabled={isLoadingAgencies}
-                className="w-full p-3 border border-slate-200 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent disabled:bg-slate-100"
+                className="w-full rounded-xl border border-slate-200 bg-white p-3 font-semibold text-slate-900 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100 disabled:bg-slate-100"
               >
                 <option value="">{isLoadingAgencies ? (lang === 'fr' ? 'Chargement...' : 'جاري التحميل...') : (lang === 'fr' ? 'Sélectionner une agence...' : 'اختر وكالة...')}</option>
                 {agencies.map((agency) => (
@@ -852,14 +963,14 @@ export const Step1DatesLocations: React.FC<{
         </div>
 
         {/* Return */}
-        <div className="space-y-4">
-          <h4 className="text-lg font-black text-blue-700 flex items-center gap-2">
-            <MapPin className="w-5 h-5" />
+        <div className="space-y-4 rounded-2xl border border-blue-200 bg-blue-50/40 p-5 shadow-sm">
+          <h4 className="flex items-center gap-2 text-base font-black text-blue-800">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-600 text-white"><MapPin className="h-4 w-4" /></span>
             {lang === 'fr' ? 'Retour' : 'العودة'}
           </h4>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block font-bold text-slate-900 mb-2">
+              <label className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-500">
                 📅 {lang === 'fr' ? 'Date' : 'التاريخ'}
               </label>
               <input
@@ -869,11 +980,11 @@ export const Step1DatesLocations: React.FC<{
                   ...prev,
                   step1: { ...prev.step1!, returnDate: e.target.value }
                 }))}
-                className="w-full p-3 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full rounded-xl border border-slate-200 bg-white p-3 font-semibold text-slate-900 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
               />
             </div>
             <div>
-              <label className="block font-bold text-slate-900 mb-2">
+              <label className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-500">
                 🕐 {lang === 'fr' ? 'Heure' : 'الوقت'}
               </label>
               <input
@@ -883,7 +994,7 @@ export const Step1DatesLocations: React.FC<{
                   ...prev,
                   step1: { ...prev.step1!, returnTime: e.target.value }
                 }))}
-                className="w-full p-3 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full rounded-xl border border-slate-200 bg-white p-3 font-semibold text-slate-900 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
               />
             </div>
           </div>
@@ -892,10 +1003,10 @@ export const Step1DatesLocations: React.FC<{
           <div className="flex items-center gap-4">
             <button
               onClick={() => setShowReturnLocation(!showReturnLocation)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold transition-colors ${
+              className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold ring-1 transition-colors ${
                 showReturnLocation
-                  ? 'bg-blue-100 text-blue-700 border-2 border-blue-300'
-                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-2 border-slate-300'
+                  ? 'bg-blue-600 text-white ring-blue-600'
+                  : 'bg-white text-slate-700 ring-slate-200 hover:bg-slate-50'
               }`}
             >
               🏢 {lang === 'fr' ? 'Agence différente' : 'وكالة مختلفة'}
@@ -912,7 +1023,7 @@ export const Step1DatesLocations: React.FC<{
                 className="overflow-hidden"
               >
                 <div>
-                  <label className="block font-bold text-slate-900 mb-2">
+                  <label className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-500">
                     📍 {lang === 'fr' ? 'Lieu de Restitution' : 'مكان الإرجاع'}
                   </label>
                   <select
@@ -929,7 +1040,7 @@ export const Step1DatesLocations: React.FC<{
                       }));
                     }}
                     disabled={isLoadingAgencies}
-                    className="w-full p-3 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:bg-slate-100"
+                    className="w-full rounded-xl border border-slate-200 bg-white p-3 font-semibold text-slate-900 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 disabled:bg-slate-100"
                   >
                     <option value="">{isLoadingAgencies ? (lang === 'fr' ? 'Chargement...' : 'جاري التحميل...') : (lang === 'fr' ? 'Sélectionner une agence...' : 'اختر وكالة...')}</option>
                     {agencies.map((agency) => (
@@ -946,31 +1057,45 @@ export const Step1DatesLocations: React.FC<{
       </div>
 
     {/* Duration Summary */}
-    {(formData.step1?.departureDate && formData.step1?.returnDate) && (
-      <div className="bg-gradient-to-r from-blue-50 to-purple-50 rounded-2xl p-6 border border-blue-200">
-        <h4 className="text-lg font-black text-slate-900 mb-4">
-          ⏱️ {lang === 'fr' ? 'Résumé de Durée' : 'ملخص المدة'}
-        </h4>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-center">
-          <div className="bg-white rounded-lg p-4">
-            <p className="text-sm text-slate-600">{lang === 'fr' ? 'Jours' : 'الأيام'}</p>
-            <p className="text-2xl font-black text-slate-900">
-              {Math.ceil((new Date(formData.step1.returnDate).getTime() - new Date(formData.step1.departureDate).getTime()) / (1000 * 60 * 60 * 24))}
+    {(formData.step1?.departureDate && formData.step1?.returnDate) && (() => {
+      const nDays = Math.max(1, Math.ceil((new Date(formData.step1!.returnDate!).getTime() - new Date(formData.step1!.departureDate!).getTime()) / (1000 * 60 * 60 * 24)) || 0);
+      const depAgency = agencies.find(a => a.id === formData.step1?.departureAgencyId);
+      const placeId = airportIdForPlace(depAgency);
+      const payer = getDestinationFeePayer(airportDestination(placeId), nDays);
+      return (
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+          <div className="rounded-2xl bg-gradient-to-br from-saas-primary-via to-saas-primary-end p-4 text-white shadow-md">
+            <p className="text-[11px] font-bold uppercase tracking-widest text-white/70">{lang === 'fr' ? 'Durée' : 'المدة'}</p>
+            <p className="text-3xl font-black">{nDays} <span className="text-base font-bold text-white/70">{lang === 'fr' ? 'jour(s)' : 'يوم'}</span></p>
+          </div>
+          <div className="rounded-2xl bg-white p-4 ring-1 ring-slate-200">
+            <p className="text-[11px] font-bold uppercase tracking-widest text-emerald-600">{lang === 'fr' ? 'Départ' : 'المغادرة'}</p>
+            <p className="text-lg font-black text-slate-900" dir="ltr">{formData.step1.departureDate}</p>
+            <p className="text-sm text-slate-500">{formData.step1.departureTime}</p>
+          </div>
+          <div className="rounded-2xl bg-white p-4 ring-1 ring-slate-200">
+            <p className="text-[11px] font-bold uppercase tracking-widest text-blue-600">{lang === 'fr' ? 'Retour' : 'العودة'}</p>
+            <p className="text-lg font-black text-slate-900" dir="ltr">{formData.step1.returnDate}</p>
+            <p className="text-sm text-slate-500">{formData.step1.returnTime}</p>
+          </div>
+          <div className={`rounded-2xl p-4 ring-1 ${payer === 'owner' ? 'bg-violet-50 ring-violet-200' : 'bg-sky-50 ring-sky-200'}`}>
+            <p className={`text-[11px] font-bold uppercase tracking-widest ${payer === 'owner' ? 'text-violet-600' : 'text-sky-600'}`}>
+              {lang === 'fr' ? 'Frais de livraison' : 'رسوم التوصيل'}
+            </p>
+            <p className={`text-sm font-black ${payer === 'owner' ? 'text-violet-900' : 'text-sky-900'}`}>
+              {payer === 'owner'
+                ? (lang === 'fr' ? 'Payés par le propriétaire' : 'يدفعها المالك')
+                : (lang === 'fr' ? 'Payés par le client' : 'يدفعها العميل')}
+            </p>
+            <p className="text-[11px] font-semibold text-slate-500">
+              {depAgency
+                ? `${airportLabel(placeId, lang)}${placeId === 'alger' ? (lang === 'fr' ? ` · ${nDays >= DELIVERY_OWNER_THRESHOLD_DAYS ? '≥' : '<'} ${DELIVERY_OWNER_THRESHOLD_DAYS} j` : ` · ${nDays >= DELIVERY_OWNER_THRESHOLD_DAYS ? '≥' : '<'} ${DELIVERY_OWNER_THRESHOLD_DAYS} ي`) : ''}`
+                : (lang === 'fr' ? 'Choisissez une agence de départ' : 'اختر وكالة الانطلاق')}
             </p>
           </div>
-          <div className="bg-white rounded-lg p-4">
-            <p className="text-sm text-slate-600">{lang === 'fr' ? 'Départ' : 'المغادرة'}</p>
-            <p className="text-lg font-bold text-slate-900">{formData.step1.departureDate}</p>
-            <p className="text-sm text-slate-600">{formData.step1.departureTime}</p>
-          </div>
-          <div className="bg-white rounded-lg p-4">
-            <p className="text-sm text-slate-600">{lang === 'fr' ? 'Retour' : 'العودة'}</p>
-            <p className="text-lg font-bold text-slate-900">{formData.step1.returnDate}</p>
-            <p className="text-sm text-slate-600">{formData.step1.returnTime}</p>
-          </div>
         </div>
-      </div>
-    )}
+      );
+    })()}
   </div>
 );
 };
@@ -1041,9 +1166,12 @@ export const Step2VehicleSelection: React.FC<{
 
   return (
     <div className="space-y-8">
-      <h3 className="text-2xl font-black text-slate-900">
-        🚗 {lang === 'fr' ? 'Sélection du Véhicule' : 'اختيار المركبة'}
-      </h3>
+      <StepTitle
+        icon={CarIcon}
+        tone="cyan"
+        title={lang === 'fr' ? 'Sélection du véhicule' : 'اختيار المركبة'}
+        subtitle={lang === 'fr' ? 'Seuls les véhicules disponibles sur la période sont proposés.' : 'تُعرض فقط المركبات المتاحة خلال الفترة.'}
+      />
 
       {/* Alert déselection */}
       {deselectAlert && (
@@ -1130,7 +1258,7 @@ export const Step2VehicleSelection: React.FC<{
               placeholder={lang === 'fr' ? 'Rechercher parmi les disponibles...' : 'البحث في المتاحة...'}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-10 pr-4 py-3 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              className="w-full pl-10 pr-4 py-3 border border-slate-200 rounded-xl bg-white outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
               disabled={isLoadingCars}
             />
           </div>
@@ -1163,7 +1291,7 @@ export const Step2VehicleSelection: React.FC<{
                     </p>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div className="grid grid-cols-1 gap-5 md:grid-cols-2 2xl:grid-cols-3">
                     {filteredAvailable.map((car) => {
                       // Tarifs euros du véhicule ; à défaut, conversion au taux qu'il
                       // implique, sinon au taux de repli. `≈` signale une conversion.
@@ -1177,10 +1305,10 @@ export const Step2VehicleSelection: React.FC<{
                           ...prev,
                           step2: { ...((prev as any).step2 || {}), selectedCar: car }
                         }))}
-                        className={`relative overflow-hidden rounded-2xl shadow-lg cursor-pointer transition-all duration-300 ${
+                        className={`relative overflow-hidden rounded-3xl border bg-white cursor-pointer transition-all duration-300 ${
                           (formData as any).step2?.selectedCar?.id === car.id
-                            ? 'ring-4 ring-blue-500 shadow-2xl'
-                            : 'hover:shadow-xl'
+                            ? 'border-transparent ring-4 ring-cyan-500 shadow-2xl shadow-cyan-100'
+                            : 'border-slate-200 shadow-sm hover:shadow-xl'
                         }`}
                       >
                         {/* Badge disponible */}
@@ -1190,7 +1318,7 @@ export const Step2VehicleSelection: React.FC<{
 
                         {/* Selected indicator */}
                         {(formData as any).step2?.selectedCar?.id === car.id && (
-                          <div className="absolute top-3 right-3 z-10 bg-blue-500 text-white rounded-full p-1.5">
+                          <div className="absolute top-3 right-3 z-10 bg-cyan-500 text-white rounded-full p-1.5 shadow-lg">
                             <CheckCircle className="w-5 h-5" />
                           </div>
                         )}
@@ -1274,7 +1402,7 @@ export const Step2VehicleSelection: React.FC<{
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="bg-gradient-to-r from-green-50 to-emerald-50 rounded-2xl p-6 border border-green-200"
+          className="bg-gradient-to-br from-green-50 to-emerald-50 rounded-2xl p-6 border border-green-200 shadow-sm"
         >
           <h4 className="text-lg font-black text-green-900 mb-4 flex items-center gap-2">
             ✅ {lang === 'fr' ? 'Véhicule Sélectionné' : 'المركبة المختارة'}
@@ -1433,9 +1561,11 @@ export const Step3DepartureInspection: React.FC<{
   if (!formData.step1) {
     return (
       <div className="space-y-8">
-        <h3 className="text-2xl font-black text-slate-900">
-          🔍 {lang === 'fr' ? 'Inspection de Départ' : 'فحص المغادرة'}
-        </h3>
+        <StepTitle
+          icon={ClipboardCheck}
+          tone="amber"
+          title={lang === 'fr' ? 'Inspection de départ' : 'فحص المغادرة'}
+        />
         <div className="bg-red-50 border border-red-200 rounded-2xl p-6">
           <p className="text-red-700 font-bold">
             {lang === 'fr' ? 'Erreur: Informations de réservation manquantes. Veuillez revenir à l\'étape précédente.' : 'خطأ: معلومات الحجز مفقودة. يرجى العودة إلى الخطوة السابقة.'}
@@ -1710,9 +1840,12 @@ export const Step3DepartureInspection: React.FC<{
 
   return (
     <div className="space-y-8">
-      <h3 className="text-2xl font-black text-slate-900">
-        🔍 {lang === 'fr' ? 'Inspection de Départ' : 'فحص المغادرة'}
-      </h3>
+      <StepTitle
+        icon={ClipboardCheck}
+        tone="amber"
+        title={lang === 'fr' ? 'Inspection de départ' : 'فحص المغادرة'}
+        subtitle={lang === 'fr' ? 'Kilométrage, carburant, photos et check-list : cochez au moins un point pour confirmer la réservation.' : 'الكيلومترات والوقود والصور وقائمة الفحص: حدد عنصرًا واحدًا على الأقل لتأكيد الحجز.'}
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Vehicle Info */}
@@ -1769,7 +1902,7 @@ export const Step3DepartureInspection: React.FC<{
                 type="number"
                 value={mileage}
                 onChange={(e) => setMileage(e.target.value)}
-                className="w-full p-3 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent font-bold text-slate-900"
+                className="w-full p-3 border border-slate-200 rounded-xl bg-white outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 font-bold text-slate-900"
                 placeholder="0"
                 min="0"
               />
@@ -1820,7 +1953,7 @@ export const Step3DepartureInspection: React.FC<{
               <select
                 value={selectedInspectionLocation}
                 onChange={(e) => setSelectedInspectionLocation(e.target.value)}
-                className="w-full p-3 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full p-3 border border-slate-200 rounded-xl bg-white outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
                 disabled={isLoadingAgencies}
               >
                 <option value="">
@@ -1847,7 +1980,7 @@ export const Step3DepartureInspection: React.FC<{
           <textarea
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            className="w-full p-3 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            className="w-full p-3 border border-slate-200 rounded-xl bg-white outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
             rows={8}
             placeholder={lang === 'fr' ? 'État général du véhicule, observations particulières...' : 'الحالة العامة للمركبة، ملاحظات خاصة...'}
           />
@@ -1903,7 +2036,7 @@ export const Step3DepartureInspection: React.FC<{
               <select
                 value={selectedCategory}
                 onChange={(e) => setSelectedCategory(e.target.value)}
-                className="p-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="p-2 border border-slate-200 rounded-xl bg-white outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
               >
                 <option value="securite">🛡️ Sécurité</option>
                 <option value="equipements">🔧 Équipements</option>
@@ -1914,7 +2047,7 @@ export const Step3DepartureInspection: React.FC<{
                 value={newCustomItem}
                 onChange={(e) => setNewCustomItem(e.target.value)}
                 placeholder={lang === 'fr' ? 'Ajouter un élément personnalisé...' : 'إضافة عنصر مخصص...'}
-                className="flex-1 p-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="flex-1 p-2 border border-slate-200 rounded-xl bg-white outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
                 onKeyPress={(e) => e.key === 'Enter' && addCustomChecklistItem()}
               />
               <button
@@ -2001,7 +2134,7 @@ export const Step3DepartureInspection: React.FC<{
       </div>
 
       {/* Signature Section */}
-      <div className="bg-gradient-to-r from-purple-50 to-indigo-50 rounded-2xl p-6 border border-purple-200">
+      <div className="bg-gradient-to-br from-purple-50 to-indigo-50 rounded-2xl p-6 border border-purple-200 shadow-sm">
         <h4 className="text-lg font-black text-purple-900 mb-4">
           ✍️ {lang === 'fr' ? 'Signature du Client' : 'توقيع العميل'}
         </h4>
@@ -2150,9 +2283,12 @@ export const Step4ClientSelection: React.FC<{
 
   return (
     <div className="space-y-8">
-      <h3 className="text-2xl font-black text-slate-900">
-        👤 {lang === 'fr' ? 'Sélection du Client' : 'اختيار العميل'}
-      </h3>
+      <StepTitle
+        icon={User}
+        tone="emerald"
+        title={lang === 'fr' ? 'Sélection du client' : 'اختيار العميل'}
+        subtitle={lang === 'fr' ? 'Recherchez un client existant ou créez-en un nouveau.' : 'ابحث عن عميل موجود أو أنشئ عميلًا جديدًا.'}
+      />
 
       {/* Error Display */}
       {error && (
@@ -2627,9 +2763,12 @@ export const Step5AdditionalServices: React.FC<{
 
   return (
     <div className="space-y-8">
-      <h3 className="text-2xl font-black text-slate-900">
-        🛠️ {lang === 'fr' ? 'Services Supplémentaires' : 'الخدمات الإضافية'}
-      </h3>
+      <StepTitle
+        icon={Sparkles}
+        tone="violet"
+        title={lang === 'fr' ? 'Services supplémentaires' : 'الخدمات الإضافية'}
+        subtitle={lang === 'fr' ? 'Ajoutez les options facturées au client (siège bébé, chauffeur, GPS…).' : 'أضف الخيارات المفوترة على العميل (مقعد طفل، سائق، GPS…).'}
+      />
 
       {/* Add New Service Button */}
       <div className="flex justify-end">
@@ -2704,7 +2843,7 @@ export const Step5AdditionalServices: React.FC<{
       )}
 
       {/* Chauffeur Selection */}
-      <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-2xl p-6 border border-blue-200">
+      <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-2xl p-6 border border-blue-200 shadow-sm">
         <h4 className="text-lg font-black text-blue-900 mb-4">
           🚗 {lang === 'fr' ? 'Chauffeur (Optionnel)' : 'السائق (اختياري)'}
         </h4>
@@ -2793,7 +2932,7 @@ export const Step5AdditionalServices: React.FC<{
 
       {/* Caution Amount */}
       {selectedDriver && (
-        <div className="bg-gradient-to-r from-yellow-50 to-orange-50 rounded-2xl p-6 border border-yellow-200">
+        <div className="bg-gradient-to-br from-yellow-50 to-orange-50 rounded-2xl p-6 border border-yellow-200 shadow-sm">
           <label className="block font-bold text-yellow-900 mb-2">
             💰 {lang === 'fr' ? 'Caution Requise (DA)' : 'الضمان المطلوب (دج)'}
           </label>
@@ -2809,7 +2948,7 @@ export const Step5AdditionalServices: React.FC<{
 
       {/* Selected Services Summary */}
       {formData.step5?.additionalServices && formData.step5.additionalServices.length > 0 && (
-        <div className="bg-gradient-to-r from-blue-50 to-purple-50 rounded-2xl p-6 border border-blue-200">
+        <div className="bg-gradient-to-br from-blue-50 to-purple-50 rounded-2xl p-6 border border-blue-200 shadow-sm">
           <h4 className="text-lg font-black text-blue-900 mb-4">
             🛒 {lang === 'fr' ? 'Services Sélectionnés' : 'الخدمات المختارة'}
           </h4>
@@ -2869,7 +3008,7 @@ export const Step5AdditionalServices: React.FC<{
                   <select
                     value={newService.category}
                     onChange={(e) => setNewService(prev => ({ ...prev, category: e.target.value }))}
-                    className="w-full p-3 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    className="w-full p-3 border border-slate-200 rounded-xl bg-white outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
                   >
                     <option value="service">🛠️ {lang === 'fr' ? 'Service' : 'خدمة'}</option>
                     <option value="equipment">🔧 {lang === 'fr' ? 'Équipement' : 'معدات'}</option>
@@ -2884,14 +3023,14 @@ export const Step5AdditionalServices: React.FC<{
                     placeholder={lang === 'fr' ? 'Nom du service' : 'اسم الخدمة'}
                     value={newService.name}
                     onChange={(e) => setNewService(prev => ({ ...prev, name: e.target.value }))}
-                    className="p-3 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    className="p-3 border border-slate-200 rounded-xl bg-white outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
                   />
                   <input
                     type="number"
                     placeholder={lang === 'fr' ? 'Prix (DA)' : 'السعر (دج)'}
                     value={newService.price || ''}
                     onChange={(e) => setNewService(prev => ({ ...prev, price: Number(e.target.value) }))}
-                    className="p-3 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    className="p-3 border border-slate-200 rounded-xl bg-white outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
                   />
                 </div>
 
@@ -2899,7 +3038,7 @@ export const Step5AdditionalServices: React.FC<{
                   placeholder={lang === 'fr' ? 'Description du service (optionnel)' : 'وصف الخدمة (اختياري)'}
                   value={newService.description}
                   onChange={(e) => setNewService(prev => ({ ...prev, description: e.target.value }))}
-                  className="w-full p-3 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  className="w-full p-3 border border-slate-200 rounded-xl bg-white outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
                   rows={3}
                 />
               </div>
@@ -3355,7 +3494,9 @@ export const Step6FinalPricing: React.FC<{
         manualTotal: manualTotal,
         tvaApplied: tvaEnabled,
         tvaAmount: toDzd(tvaAmount, paymentCurrency, rate),
-        deliveryFee: deliveryFeeAmountDzd,
+        // `deliveryFee` n'est PAS recopié ici : il vit déjà dans `step6` (cf.
+        // setDeliveryFee). Le réécrire avec la valeur du rendu courant écrasait
+        // le montant par défaut posé au même moment (frais restés à 0 DA).
         agencyDelivery: agencyDelivery ?? undefined,
         // Supplément longue durée retiré de la facturation client (géré côté
         // propriétaire dans « Bénéfices par véhicule »).
@@ -3388,40 +3529,144 @@ export const Step6FinalPricing: React.FC<{
       deposit: deposit,
       totalPrice: totalPriceDzd
     }));
-  }, [totalPriceDzd, isManualTotal, manualTotal, tvaEnabled, tvaAmount, deliveryFeeAmountDzd, agencyDelivery, cautionEnabled, cautionCurrency, euroAmount, euroRate, assuranceEnabled, assurancePercentage, assuranceAmount, finalTotal, deposit, editedDeposit, paymentCurrency, advancePaymentDzd, remainingPaymentDzd, paymentNotes]);
+  }, [totalPriceDzd, isManualTotal, manualTotal, tvaEnabled, tvaAmount, agencyDelivery, cautionEnabled, cautionCurrency, euroAmount, euroRate, assuranceEnabled, assurancePercentage, assuranceAmount, finalTotal, deposit, editedDeposit, paymentCurrency, advancePaymentDzd, remainingPaymentDzd, paymentNotes]);
+
+  // ── Libellés réutilisés par la nouvelle mise en page ───────────────────────
+  const T6 = (fr: string, ar: string) => (lang === 'fr' ? fr : ar);
+  const departureText: string = (() => {
+    const agencyId = (inspectionMode && initialData && (initialData as any).status === 'accepted')
+      ? (initialData as any).departure_agency_id
+      : formData.step1?.departureAgencyId;
+    if (agencyId) {
+      const agency = (agencies || []).find(a => a.id === agencyId);
+      return agency ? `${agency.name}${agency.address ? ' — ' + agency.address : ''}` : T6('Agence non trouvée', 'الوكالة غير موجودة');
+    }
+    return formData.step1?.departureLocation || T6('Non spécifié', 'غير محدد');
+  })();
+  const returnText: string = (() => {
+    if (inspectionMode && initialData && (initialData as any).status === 'accepted') {
+      const agency = (agencies || []).find(a => a.id === (initialData as any).return_agency_id);
+      return agency ? `${agency.name}${agency.address ? ' — ' + agency.address : ''}` : T6('Non spécifié', 'غير محدد');
+    }
+    // À défaut d'agence de retour distincte, c'est celle du départ.
+    const agencyId = formData.step1?.returnAgencyId || formData.step1?.departureAgencyId;
+    const agency = (agencies || []).find(a => a.id === agencyId);
+    if (agency) return `${agency.name}${agency.address ? ' — ' + agency.address : ''}`;
+    return formData.step1?.returnLocation || formData.step1?.departureLocation || T6('Non spécifié', 'غير محدد');
+  })();
+
+  /** Change la durée depuis le bloc « Semaines / Jours » en recalculant la date de retour. */
+  const setDurationFromWeeksDays = (w: number, d: number) => {
+    const totalNewDays = (Math.max(0, w) * 7) + Math.min(Math.max(0, d), 6);
+    if (totalNewDays > 0 && formData.step1?.departureDate) {
+      const newReturn = new Date(formData.step1.departureDate);
+      newReturn.setDate(newReturn.getDate() + totalNewDays);
+      const returnDateStr = newReturn.toISOString().split('T')[0];
+      setFormData(prev => ({ ...prev, step1: { ...prev.step1!, returnDate: returnDateStr } }));
+    }
+  };
+
+  // Répartition des frais de livraison de la réservation (devise de règlement).
+  const deliveryClientShare = clientDeliveryFee + clientAgencyDeliveryAmount;
+  const deliveryOwnerShare = Math.max(0, deliveryFeesTotalAmount - deliveryClientShare);
+  const isAlgerAirportDelivery = deliveryDestination === 'alger_airport';
+  /** Cas de facturation de la livraison, pour les couleurs et les textes. */
+  const deliveryCase: 'owner' | 'client_alger' | 'client_other' =
+    isAlgerAirportDelivery ? (isOwnerPayingAirport ? 'owner' : 'client_alger') : 'client_other';
+  const deliveryCaseMeta = {
+    owner: {
+      badge: T6('Payée par le propriétaire', 'يدفعها المالك'),
+      title: T6(`Aéroport d'Alger · ${days} jour(s) — ${deliveryThresholdDays} jours ou plus`, `مطار الجزائر · ${days} يوم — ${deliveryThresholdDays} أيام أو أكثر`),
+      text: T6(
+        "Le client ne paie PAS la livraison : elle n'est pas ajoutée au total de la réservation. Son montant est déduit de la part du propriétaire du véhicule dans « Bénéfices par véhicule » et revient à CAR SALAM.",
+        'لا يدفع العميل التوصيل: لا يُضاف إلى إجمالي الحجز. يُخصم مبلغه من حصة مالك المركبة في «أرباح المركبات» ويعود إلى CAR SALAM.'),
+      cls: 'border-violet-200 bg-gradient-to-br from-violet-50 to-fuchsia-50',
+      badgeCls: 'bg-violet-600 text-white',
+      textCls: 'text-violet-900',
+    },
+    client_alger: {
+      badge: T6('Payée par le client', 'يدفعها العميل'),
+      title: T6(`Aéroport d'Alger · ${days} jour(s) — moins de ${deliveryThresholdDays} jours`, `مطار الجزائر · ${days} يوم — أقل من ${deliveryThresholdDays} أيام`),
+      text: T6(
+        'La livraison est ajoutée au total de la réservation et figure sur la facture et le contrat du client.',
+        'يُضاف التوصيل إلى إجمالي الحجز ويظهر في فاتورة وعقد العميل.'),
+      cls: 'border-sky-200 bg-gradient-to-br from-sky-50 to-cyan-50',
+      badgeCls: 'bg-sky-600 text-white',
+      textCls: 'text-sky-900',
+    },
+    client_other: {
+      badge: T6('Payée par le client', 'يدفعها العميل'),
+      title: T6(`${departurePlaceLabel} — agence / autre aéroport`, `${departurePlaceLabel} — وكالة / مطار آخر`),
+      text: T6(
+        "Hors aéroport d'Alger, la livraison est TOUJOURS payée par le client, quelle que soit la durée : elle est ajoutée au total et figure sur la facture et le contrat.",
+        'خارج مطار الجزائر، يدفع العميل التوصيل دائمًا مهما كانت المدة: يُضاف إلى الإجمالي ويظهر في الفاتورة والعقد.'),
+      cls: 'border-sky-200 bg-gradient-to-br from-sky-50 to-cyan-50',
+      badgeCls: 'bg-sky-600 text-white',
+      textCls: 'text-sky-900',
+    },
+  }[deliveryCase];
+
+  const card = 'rounded-2xl border border-slate-200 bg-white shadow-sm';
+  const cardHead = 'flex items-center justify-between gap-3 px-5 py-3.5 border-b border-slate-100';
+  const cardTitle = 'flex items-center gap-2.5 text-sm font-black text-slate-900';
+  const iconTile = (cls: string) => `flex h-8 w-8 items-center justify-center rounded-xl ${cls}`;
+  const field = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-bold text-slate-900 outline-none transition focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100';
+  const receiptRow = 'flex items-start justify-between gap-3 py-2 text-sm';
 
   return (
-    <div className="space-y-8">
-      {/* ── En-tête : titre + devise de règlement + total ─────────────────── */}
-      <div className="rounded-2xl bg-gradient-to-r from-slate-900 to-slate-800 text-white p-6 shadow-xl">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-          <div>
-            <h3 className="text-2xl font-black">
-              💰 {lang === 'fr' ? 'Récapitulatif de la Réservation' : 'ملخص الحجز'}
-            </h3>
-            <p className="text-slate-300 text-sm mt-1">
-              {lang === 'fr'
-                ? `${days} jour(s) · ${selectedCar ? `${selectedCar.brand} ${selectedCar.model}` : 'Aucun véhicule'}`
-                : `${days} يوم · ${selectedCar ? `${selectedCar.brand} ${selectedCar.model}` : 'لا توجد مركبة'}`}
+    <div className="space-y-6">
+      {/* ── Bandeau : résumé + devise + total ───────────────────────────── */}
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-saas-primary-start via-saas-primary-via to-saas-primary-end p-6 text-white shadow-xl">
+        <div className="pointer-events-none absolute -end-16 -top-16 h-56 w-56 rounded-full bg-white/10 blur-2xl" />
+        <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-white/60">
+              {T6('Étape finale · Vérification et tarification', 'الخطوة الأخيرة · التحقق والتسعير')}
             </p>
+            <h3 className="mt-1 text-2xl font-black sm:text-3xl">
+              {selectedCar ? `${selectedCar.brand} ${selectedCar.model}` : T6('Aucun véhicule', 'لا توجد مركبة')}
+            </h3>
+            <div className="mt-3 flex flex-wrap gap-2 text-xs font-bold">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 ring-1 ring-white/20">
+                <Calendar className="h-3.5 w-3.5" />
+                <span dir="ltr">{formData.step1?.departureDate || '—'} → {formData.step1?.returnDate || '—'}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 ring-1 ring-white/20">
+                <Clock className="h-3.5 w-3.5" />
+                {days} {T6('jour(s)', 'يوم')}
+              </span>
+              {formData.step4?.selectedClient && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 ring-1 ring-white/20">
+                  <User className="h-3.5 w-3.5" />
+                  {formData.step4.selectedClient.firstName} {formData.step4.selectedClient.lastName}
+                </span>
+              )}
+              {deliveryFeesTotalAmount > 0 && (
+                <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 ring-1 ${
+                  deliveryCase === 'owner' ? 'bg-violet-500/30 ring-violet-200/40' : 'bg-cyan-400/25 ring-cyan-100/40'
+                }`}>
+                  <Truck className="h-3.5 w-3.5" />
+                  {deliveryCase === 'owner'
+                    ? T6('Livraison : propriétaire', 'التوصيل: المالك')
+                    : T6('Livraison : client', 'التوصيل: العميل')}
+                </span>
+              )}
+            </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
-            {/* Sélecteur de devise */}
+          <div className="flex flex-col items-stretch gap-4 sm:flex-row sm:items-center">
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400 mb-2">
-                {lang === 'fr' ? 'Le client paie en' : 'يدفع العميل بـ'}
+              <p className="mb-2 text-[11px] font-bold uppercase tracking-widest text-white/60">
+                {T6('Le client paie en', 'يدفع العميل بـ')}
               </p>
-              <div className="inline-flex rounded-xl bg-slate-700/60 p-1">
+              <div className="inline-flex rounded-xl bg-white/15 p-1 ring-1 ring-white/20">
                 {(['DZD', 'EUR'] as Currency[]).map(cur => (
                   <button
                     key={cur}
                     type="button"
                     onClick={() => switchPaymentCurrency(cur)}
-                    className={`px-4 py-2 rounded-lg text-sm font-black transition-all ${
-                      paymentCurrency === cur
-                        ? 'bg-white text-slate-900 shadow'
-                        : 'text-slate-300 hover:text-white'
+                    className={`rounded-lg px-4 py-2 text-sm font-black transition-all ${
+                      paymentCurrency === cur ? 'bg-white text-slate-900 shadow' : 'text-white/80 hover:text-white'
                     }`}
                   >
                     {cur === 'DZD' ? 'DZD (DA)' : 'EUR (€)'}
@@ -3429,28 +3674,21 @@ export const Step6FinalPricing: React.FC<{
                 ))}
               </div>
             </div>
-
-            {/* Total courant */}
-            <div className="sm:border-s sm:border-slate-700 sm:ps-4">
-              <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400 mb-1">
-                {lang === 'fr' ? 'Total location' : 'إجمالي التأجير'}
+            <div className="rounded-2xl bg-white/10 px-5 py-3 ring-1 ring-white/20 sm:min-w-[200px]">
+              <p className="text-[11px] font-bold uppercase tracking-widest text-white/60">
+                {T6('Total à payer par le client', 'المبلغ الذي يدفعه العميل')}
               </p>
-              <p className="text-3xl font-black text-emerald-400 leading-none">{fmt(totalPrice)}</p>
+              <p className="mt-1 text-3xl font-black leading-none text-emerald-300">{fmt(totalPrice)}</p>
               {paymentCurrency === 'EUR' && (
-                <p className="text-[11px] text-slate-400 mt-1">
-                  ≈ {formatMoney(totalPriceDzd, 'DZD')} · {rate} DA/€
-                </p>
+                <p className="mt-1 text-[11px] text-white/60">≈ {formatMoney(totalPriceDzd, 'DZD')} · {rate} DA/€</p>
               )}
             </div>
           </div>
         </div>
 
-        {/* Taux de change, visible seulement quand il sert */}
         {paymentCurrency === 'EUR' && (
-          <div className="mt-5 pt-4 border-t border-slate-700 flex flex-wrap items-center gap-3">
-            <label className="text-sm font-bold text-slate-300">
-              {lang === 'fr' ? 'Taux de change' : 'سعر الصرف'}
-            </label>
+          <div className="relative mt-5 flex flex-wrap items-center gap-3 border-t border-white/15 pt-4">
+            <label className="text-sm font-bold text-white/80">{T6('Taux de change', 'سعر الصرف')}</label>
             <input
               type="number"
               inputMode="decimal"
@@ -3464,636 +3702,672 @@ export const Step6FinalPricing: React.FC<{
                 const n = parseFloat(v);
                 if (!isNaN(n) && n > 0) setEuroRate(n);
               }}
-              className="w-28 p-2 rounded-lg bg-slate-700 border border-slate-600 text-white text-right font-bold focus:ring-2 focus:ring-emerald-400 focus:border-transparent"
+              className="w-28 rounded-lg border border-white/30 bg-white/15 p-2 text-right font-bold text-white placeholder-white/50 focus:border-transparent focus:ring-2 focus:ring-emerald-300"
               placeholder={String(DEFAULT_EUR_RATE)}
             />
-            <span className="text-sm font-bold text-slate-300">DA / €</span>
-
-            {/* Taux déduit des tarifs du véhicule : appliqué d'office, réarmable après édition. */}
+            <span className="text-sm font-bold text-white/80">DA / €</span>
             {suggestedRate !== null && (
               rateTouched && euroRate !== suggestedRate ? (
                 <button
                   type="button"
                   onClick={() => { setRateTouched(false); setEuroRate(suggestedRate); }}
-                  className="px-3 py-2 rounded-lg bg-slate-700 border border-slate-600 text-emerald-300 text-xs font-bold hover:bg-slate-600 transition-colors"
+                  className="rounded-lg bg-white/15 px-3 py-2 text-xs font-bold text-emerald-200 ring-1 ring-white/25 transition-colors hover:bg-white/25"
                 >
-                  ↺ {lang === 'fr' ? `Taux du véhicule (${suggestedRate})` : `سعر المركبة (${suggestedRate})`}
+                  ↺ {T6(`Taux du véhicule (${suggestedRate})`, `سعر المركبة (${suggestedRate})`)}
                 </button>
               ) : (
-                <span className="px-2 py-1 rounded-md bg-emerald-500/15 text-emerald-300 text-[11px] font-bold">
-                  {lang === 'fr' ? 'Déduit des tarifs du véhicule' : 'مستنتج من أسعار المركبة'}
+                <span className="rounded-md bg-emerald-400/20 px-2 py-1 text-[11px] font-bold text-emerald-200">
+                  {T6('Déduit des tarifs du véhicule', 'مستنتج من أسعار المركبة')}
                 </span>
               )
             )}
-
-            <span className="text-xs text-slate-400 ms-auto">
-              {lang === 'fr'
-                ? "Sert aussi à convertir services, livraison et TVA saisis en dinars."
-                : 'يُستخدم أيضًا لتحويل الخدمات والتوصيل والضريبة المُدخلة بالدينار.'}
+            <span className="ms-auto text-xs text-white/60">
+              {T6('Sert aussi à convertir services, livraison et TVA saisis en dinars.', 'يُستخدم أيضًا لتحويل الخدمات والتوصيل والضريبة المُدخلة بالدينار.')}
             </span>
           </div>
         )}
       </div>
 
-      {/* CLIENT INFORMATION SECTION */}
-      {!hideClientInfo && formData.step4?.selectedClient && (
-        <div className="bg-gradient-to-r from-orange-50 to-amber-50 rounded-2xl p-6 border-2 border-orange-200">
-          <h4 className="text-lg font-black text-orange-900 mb-4">👤 {lang === 'fr' ? 'Informations Client' : 'معلومات العميل'}</h4>
-          <div className="flex flex-col md:flex-row items-start gap-6">
-            {/* Client Image */}
-            <div className="flex-shrink-0 w-32 h-32 rounded-full overflow-hidden border-4 border-orange-300 shadow-lg bg-orange-100 flex items-center justify-center">
-              {formData.step4.selectedClient.profilePhoto ? (
+      {/* ── Client · Véhicule · Trajet ─────────────────────────────────── */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+        {/* Client */}
+        {!hideClientInfo && (
+          <div className={card}>
+            <div className={cardHead}>
+              <span className={cardTitle}>
+                <span className={iconTile('bg-amber-100 text-amber-700')}><User className="h-4 w-4" /></span>
+                {T6('Client', 'العميل')}
+              </span>
+            </div>
+            {formData.step4?.selectedClient ? (
+              <div className="flex items-start gap-4 p-5">
+                <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-amber-50 ring-2 ring-amber-200">
+                  {formData.step4.selectedClient.profilePhoto ? (
+                    <img
+                      src={formData.step4.selectedClient.profilePhoto}
+                      alt={`${formData.step4.selectedClient.firstName} ${formData.step4.selectedClient.lastName}`}
+                      className="h-full w-full object-cover"
+                      referrerPolicy="no-referrer"
+                    />
+                  ) : (
+                    <User className="h-7 w-7 text-amber-500" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1 space-y-1.5 text-sm">
+                  <p className="truncate text-base font-black text-slate-900">
+                    {formData.step4.selectedClient.firstName} {formData.step4.selectedClient.lastName}
+                  </p>
+                  <p className="font-semibold text-slate-600" dir="ltr">📞 {formData.step4.selectedClient.phone || '—'}</p>
+                  <p className="truncate text-slate-500">✉️ {formData.step4.selectedClient.email || '—'}</p>
+                  <p className="text-slate-500">📍 {formData.step4.selectedClient.completeAddress || formData.step4.selectedClient.wilaya || '—'}</p>
+                </div>
+              </div>
+            ) : (
+              <p className="p-5 text-sm font-bold text-amber-700">
+                {T6("Aucun client sélectionné — revenez à l'étape 4.", 'لم يتم اختيار عميل — ارجع إلى الخطوة 4.')}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Véhicule */}
+        <div className={card}>
+          <div className={cardHead}>
+            <span className={cardTitle}>
+              <span className={iconTile('bg-blue-100 text-blue-700')}><CarIcon className="h-4 w-4" /></span>
+              {T6('Véhicule', 'المركبة')}
+            </span>
+            {selectedCar && (
+              <span className="rounded-lg bg-slate-100 px-2 py-1 font-mono text-[11px] font-bold text-slate-600" dir="ltr">
+                {selectedCar.registration}
+              </span>
+            )}
+          </div>
+          {selectedCar ? (
+            <div className="space-y-4 p-5">
+              <div className="flex items-center gap-4">
                 <img
-                  src={formData.step4.selectedClient.profilePhoto}
-                  alt={`${formData.step4.selectedClient.firstName} ${formData.step4.selectedClient.lastName}`}
-                  className="w-full h-full object-cover"
+                  src={selectedCar.images?.[0] || 'https://picsum.photos/seed/car/400/300'}
+                  alt={`${selectedCar.brand} ${selectedCar.model}`}
+                  className="h-16 w-24 shrink-0 rounded-xl object-cover ring-1 ring-slate-200"
                   referrerPolicy="no-referrer"
                 />
-              ) : (
-                <span className="text-5xl">👤</span>
-              )}
-            </div>
-            {/* Client Details */}
-            <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <p className="text-sm font-bold text-orange-700 mb-1">{lang === 'fr' ? 'Nom Complet' : 'الاسم الكامل'}</p>
-                <p className="text-lg font-bold text-orange-900">{formData.step4.selectedClient.firstName} {formData.step4.selectedClient.lastName}</p>
-              </div>
-              <div>
-                <p className="text-sm font-bold text-orange-700 mb-1">{lang === 'fr' ? 'Téléphone' : 'الهاتف'}</p>
-                <p className="text-lg font-bold text-orange-900">{formData.step4.selectedClient.phone}</p>
-              </div>
-              <div>
-                <p className="text-sm font-bold text-orange-700 mb-1">{lang === 'fr' ? 'Email' : 'البريد الإلكتروني'}</p>
-                <p className="text-lg text-orange-900">{formData.step4.selectedClient.email || '-'}</p>
-              </div>
-              <div className="md:col-span-2">
-                <p className="text-sm font-bold text-orange-700 mb-1">{lang === 'fr' ? 'Adresse' : 'العنوان'}</p>
-                <p className="text-lg text-orange-900">{formData.step4.selectedClient.completeAddress || formData.step4.selectedClient.wilaya || '-'}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* CAR INFORMATION SECTION — `selectedCar` couvre aussi le mode inspection,
-          où le véhicule vient de la réservation et non de l'étape 2. */}
-      {selectedCar ? (
-        <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-2xl p-6 border-2 border-blue-200">
-          <h4 className="text-lg font-black text-blue-900 mb-4">🚗 {lang === 'fr' ? 'Informations du Véhicule' : 'معلومات المركبة'}</h4>
-          <div className="flex flex-col md:flex-row items-start gap-6">
-            {/* Car Image */}
-            <div className="flex-shrink-0">
-              <img
-                src={selectedCar.images?.[0] || 'https://picsum.photos/seed/car/400/300'}
-                alt={`${selectedCar.brand} ${selectedCar.model}`}
-                className="w-40 h-32 rounded-lg object-cover border-3 border-blue-300 shadow-lg"
-                referrerPolicy="no-referrer"
-              />
-            </div>
-            {/* Car Details */}
-            <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <p className="text-sm font-bold text-blue-700 mb-1">{lang === 'fr' ? 'Modèle' : 'الموديل'}</p>
-                <p className="text-lg font-bold text-blue-900">{selectedCar.brand} {selectedCar.model}</p>
-              </div>
-              <div>
-                <p className="text-sm font-bold text-blue-700 mb-1">{lang === 'fr' ? 'Immatriculation' : 'رقم التسجيل'}</p>
-                <p className="text-lg font-bold text-blue-900">{selectedCar.registration}</p>
-              </div>
-              <div>
-                <p className="text-sm font-bold text-blue-700 mb-1">{lang === 'fr' ? 'Couleur' : 'اللون'}</p>
-                <p className="text-lg text-blue-900">{selectedCar.color}</p>
-              </div>
-              <div>
-                <p className="text-sm font-bold text-blue-700 mb-1">{lang === 'fr' ? 'Carburant' : 'الوقود'}</p>
-                <p className="text-lg text-blue-900">⛽ {selectedCar.energy || '-'}</p>
-              </div>
-              <div>
-                <p className="text-sm font-bold text-blue-700 mb-1">{lang === 'fr' ? 'Caution' : 'الضمان'}</p>
-                <p className="text-lg font-bold text-blue-900">
-                  {formatMoney(dzdUnit.deposit, 'DZD')}
-                  <span className="ms-2 text-sm font-bold text-amber-700">
-                    {selectedCar.depositEur === undefined && '≈ '}
-                    {formatMoney(eurUnit.deposit, 'EUR')}
-                  </span>
-                </p>
-              </div>
-              <div>
-                <p className="text-sm font-bold text-blue-700 mb-1">{lang === 'fr' ? 'Transmission' : 'ناقل الحركة'}</p>
-                <p className="text-lg text-blue-900">{selectedCar.transmission || '-'}</p>
-              </div>
-            </div>
-          </div>
-
-          {/* Tarifs de la fiche véhicule — DZD et EUR. La devise de règlement est mise en avant. */}
-          <div className="mt-6 pt-6 border-t border-blue-200">
-            <p className="text-xs font-bold uppercase tracking-widest text-blue-500 mb-3">
-              {lang === 'fr' ? 'Tarifs de la fiche véhicule' : 'أسعار بطاقة المركبة'}
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              {([
-                { label: { fr: 'Prix/Jour', ar: 'السعر/يوم' }, dzd: dzdUnit.day, eur: eurUnit.day, explicit: selectedCar.priceDayEur !== undefined },
-                { label: { fr: 'Prix/Semaine', ar: 'السعر/أسبوع' }, dzd: dzdUnit.week, eur: eurUnit.week, explicit: selectedCar.priceWeekEur !== undefined },
-                { label: { fr: 'Prix/Mois', ar: 'السعر/شهر' }, dzd: dzdUnit.month, eur: eurUnit.month, explicit: selectedCar.priceMonthEur !== undefined },
-              ]).map((row, i) => (
-                <div
-                  key={i}
-                  className="text-center rounded-xl bg-white/70 border border-blue-200 p-3"
-                >
-                  <p className="text-sm text-blue-600 font-bold">{row.label[lang]}</p>
-                  <p className={`text-2xl font-black ${paymentCurrency === 'DZD' ? 'text-blue-900' : 'text-blue-400'}`}>
-                    {formatMoney(row.dzd, 'DZD')}
+                <div className="min-w-0 text-sm">
+                  <p className="truncate text-base font-black text-slate-900">{selectedCar.brand} {selectedCar.model}</p>
+                  <p className="text-slate-500">
+                    {selectedCar.color} · ⛽ {selectedCar.energy || '—'} · {selectedCar.transmission || '—'}
                   </p>
-                  <p
-                    className={`text-base font-black mt-0.5 ${paymentCurrency === 'EUR' ? 'text-amber-700' : 'text-amber-500/70'}`}
-                    title={row.explicit
-                      ? (lang === 'fr' ? 'Tarif en euros défini pour ce véhicule' : 'سعر باليورو محدد لهذه المركبة')
-                      : (lang === 'fr' ? `Converti au taux de ${rate} DA/€` : `محول بسعر ${rate} د.ج/€`)}
-                  >
-                    {!row.explicit && '≈ '}{formatMoney(row.eur, 'EUR')}
+                  <p className="mt-0.5 text-xs font-bold text-slate-600">
+                    {T6('Caution', 'الضمان')} : {formatMoney(dzdUnit.deposit, 'DZD')}
+                    <span className="ms-1 text-amber-700">{selectedCar.depositEur === undefined && '≈ '}{formatMoney(eurUnit.deposit, 'EUR')}</span>
                   </p>
                 </div>
-              ))}
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {([
+                  { label: T6('Jour', 'يوم'), dzd: dzdUnit.day, eur: eurUnit.day, explicit: selectedCar.priceDayEur !== undefined },
+                  { label: T6('Semaine', 'أسبوع'), dzd: dzdUnit.week, eur: eurUnit.week, explicit: selectedCar.priceWeekEur !== undefined },
+                  { label: T6('Mois', 'شهر'), dzd: dzdUnit.month, eur: eurUnit.month, explicit: selectedCar.priceMonthEur !== undefined },
+                ]).map((row, i) => (
+                  <div key={i} className="rounded-xl bg-slate-50 px-2 py-2 text-center ring-1 ring-slate-200">
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{row.label}</p>
+                    <p className={`text-sm font-black ${paymentCurrency === 'DZD' ? 'text-slate-900' : 'text-slate-400'}`}>
+                      {formatMoney(row.dzd, 'DZD')}
+                    </p>
+                    <p
+                      className={`text-[11px] font-black ${paymentCurrency === 'EUR' ? 'text-amber-700' : 'text-amber-500/70'}`}
+                      title={row.explicit ? T6('Tarif en euros défini pour ce véhicule', 'سعر باليورو محدد لهذه المركبة') : T6(`Converti au taux de ${rate} DA/€`, `محول بسعر ${rate} د.ج/€`)}
+                    >
+                      {!row.explicit && '≈ '}{formatMoney(row.eur, 'EUR')}
+                    </p>
+                  </div>
+                ))}
+              </div>
             </div>
-            <p className="text-xs text-blue-600 mt-3">
-              {lang === 'fr'
-                ? '≈ signale un tarif converti au taux courant ; les autres sont ceux saisis sur la fiche du véhicule.'
-                : '≈ يشير إلى سعر محوَّل بالسعر الحالي؛ الباقي مأخوذ من بطاقة المركبة.'}
-            </p>
-          </div>
+          ) : (
+            <div className="p-5 text-center">
+              <p className="font-black text-amber-900">{T6('Aucun véhicule sélectionné', 'لم يتم اختيار مركبة')}</p>
+              <p className="mt-1 text-sm font-bold text-amber-700">
+                {T6("Revenez à l'étape 2 : sans véhicule, les tarifs et le total restent à zéro.", 'ارجع إلى الخطوة 2: بدون مركبة، تبقى الأسعار والمجموع صفرًا.')}
+              </p>
+            </div>
+          )}
         </div>
-      ) : (
-        // Sans véhicule, tous les montants de cette étape valent zéro : on le dit
-        // plutôt que d'afficher un récapitulatif vide et trompeur.
-        <div className="rounded-2xl border-2 border-dashed border-amber-300 bg-amber-50 p-6 text-center">
-          <span className="text-4xl block mb-2">🚗</span>
-          <p className="font-black text-amber-900">
-            {lang === 'fr' ? 'Aucun véhicule sélectionné' : 'لم يتم اختيار مركبة'}
-          </p>
-          <p className="text-sm font-bold text-amber-700 mt-1">
-            {lang === 'fr'
-              ? "Revenez à l'étape 2 : sans véhicule, les tarifs et le total restent à zéro."
-              : 'ارجع إلى الخطوة 2: بدون مركبة، تبقى الأسعار والمجموع صفرًا.'}
-          </p>
-        </div>
-      )}
 
-      {/* RESERVATION DETAILS SECTION */}
-      <div className="bg-slate-50 rounded-2xl p-6 border-2 border-slate-200">
-        <h4 className="text-lg font-black text-slate-900 mb-4">📋 {lang === 'fr' ? 'Détails de la Réservation' : 'تفاصيل الحجز'}</h4>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="bg-white rounded-lg p-4 border border-slate-200">
-            <p className="text-sm font-bold text-slate-700 mb-1">📅 {lang === 'fr' ? 'Date de Départ' : 'تاريخ المغادرة'}</p>
-            <p className="text-lg font-bold text-slate-900">{formData.step1?.departureDate}</p>
+        {/* Trajet & durée */}
+        <div className={card}>
+          <div className={cardHead}>
+            <span className={cardTitle}>
+              <span className={iconTile('bg-emerald-100 text-emerald-700')}><MapPin className="h-4 w-4" /></span>
+              {T6('Trajet & durée', 'المسار والمدة')}
+            </span>
+            <span className="rounded-lg bg-emerald-50 px-2 py-1 text-[11px] font-black text-emerald-700 ring-1 ring-emerald-200">
+              {days} {T6('jour(s)', 'يوم')}
+            </span>
           </div>
-          <div className="bg-white rounded-lg p-4 border border-slate-200">
-            <p className="text-sm font-bold text-slate-700 mb-1">📅 {lang === 'fr' ? 'Date de Retour' : 'تاريخ العودة'}</p>
-            <p className="text-lg font-bold text-slate-900">{formData.step1?.returnDate}</p>
-          </div>
-          <div className="bg-white rounded-lg p-4 border border-slate-200">
-            <p className="text-sm font-bold text-slate-700 mb-1">⏱️ {lang === 'fr' ? 'Durée' : 'المدة'}</p>
-            <p className="text-lg font-bold text-slate-900">{days} {lang === 'fr' ? 'jours' : 'أيام'}</p>
-          </div>
-          <div className="bg-white rounded-lg p-4 border border-slate-200">
-            <p className="text-sm font-bold text-slate-700 mb-2">📊 {lang === 'fr' ? 'Semaines/Jours (Éditable)' : 'أسابيع/أيام (قابل للتعديل)'}</p>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="text-xs font-bold text-slate-600 mb-1 block">{lang === 'fr' ? 'Semaines' : 'أسابيع'}</label>
+          <div className="space-y-3 p-5 text-sm">
+            <div className="relative space-y-3 ps-5">
+              <span className="absolute start-[5px] top-2 bottom-2 w-0.5 rounded bg-slate-200" />
+              <div className="relative">
+                <span className="absolute -start-5 top-1 h-3 w-3 rounded-full bg-emerald-500 ring-4 ring-emerald-100" />
+                <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">{T6('Départ', 'المغادرة')} · <span dir="ltr">{formData.step1?.departureDate} {formData.step1?.departureTime}</span></p>
+                <p className="font-bold text-slate-900">{departureText}</p>
+              </div>
+              <div className="relative">
+                <span className="absolute -start-5 top-1 h-3 w-3 rounded-full bg-rose-500 ring-4 ring-rose-100" />
+                <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">{T6('Retour', 'العودة')} · <span dir="ltr">{formData.step1?.returnDate} {formData.step1?.returnTime}</span></p>
+                <p className="font-bold text-slate-900">{returnText}</p>
+              </div>
+            </div>
+            {formData.step3?.selectedDriver && (
+              <p className="rounded-xl bg-slate-50 px-3 py-2 font-bold text-slate-700 ring-1 ring-slate-200">
+                🧑‍✈️ {T6('Chauffeur', 'السائق')} : {formData.step3.selectedDriver.fullName}
+              </p>
+            )}
+            <div className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-3">
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-bold text-slate-500">{T6('Semaines', 'أسابيع')}</span>
                 <input
                   type="number"
                   min="0"
                   value={durationWeeks}
-                  onChange={(e) => {
-                    const newWeeks = Number(e.target.value) || 0;
-                    const newRemainingDays = durationRemainingDays;
-                    const totalNewDays = (newWeeks * 7) + newRemainingDays;
-                    if (totalNewDays > 0 && formData.step1?.departureDate) {
-                      const departure = new Date(formData.step1.departureDate);
-                      const newReturn = new Date(departure);
-                      newReturn.setDate(newReturn.getDate() + totalNewDays);
-                      const returnDateStr = newReturn.toISOString().split('T')[0];
-                      setFormData(prev => ({
-                        ...prev,
-                        step1: { ...prev.step1!, returnDate: returnDateStr }
-                      }));
-                    }
-                  }}
-                  className="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-center font-bold"
+                  onChange={(e) => setDurationFromWeeksDays(Number(e.target.value) || 0, durationRemainingDays)}
+                  className={`${field} text-center`}
                 />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-slate-600 mb-1 block">{lang === 'fr' ? 'Jours' : 'أيام'}</label>
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-bold text-slate-500">{T6('Jours', 'أيام')}</span>
                 <input
                   type="number"
                   min="0"
                   max="6"
                   value={durationRemainingDays}
-                  onChange={(e) => {
-                    const newRemainingDays = Math.min(Number(e.target.value) || 0, 6);
-                    const totalNewDays = (durationWeeks * 7) + newRemainingDays;
-                    if (totalNewDays > 0 && formData.step1?.departureDate) {
-                      const departure = new Date(formData.step1.departureDate);
-                      const newReturn = new Date(departure);
-                      newReturn.setDate(newReturn.getDate() + totalNewDays);
-                      const returnDateStr = newReturn.toISOString().split('T')[0];
-                      setFormData(prev => ({
-                        ...prev,
-                        step1: { ...prev.step1!, returnDate: returnDateStr }
-                      }));
-                    }
-                  }}
-                  className="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-center font-bold"
+                  onChange={(e) => setDurationFromWeeksDays(durationWeeks, Number(e.target.value) || 0)}
+                  className={`${field} text-center`}
                 />
-              </div>
+              </label>
             </div>
           </div>
-          <div className="bg-white rounded-lg p-4 border border-slate-200">
-            <p className="text-sm font-bold text-slate-700 mb-1">📍 {lang === 'fr' ? 'Lieu de Départ' : 'مكان المغادرة'}</p>
-            <p className="text-lg font-bold text-slate-900">{
-              (() => {
-                const agencyId = (inspectionMode && initialData && (initialData as any).status === 'accepted')
-                  ? (initialData as any).departure_agency_id
-                  : formData.step1?.departureAgencyId;
-
-                if (agencyId) {
-                  const agency = (agencies || []).find(a => a.id === agencyId);
-                  return agency ? `${agency.name}${agency.address ? ' - ' + agency.address : ''}` : 'Agence non trouvée';
-                }
-                return formData.step1?.departureLocation || 'Non spécifié';
-              })()
-            }</p>
-          </div>
-          <div className="bg-white rounded-lg p-4 border border-slate-200">
-            <p className="text-sm font-bold text-slate-700 mb-1">📍 {lang === 'fr' ? 'Lieu de Retour' : 'مكان العودة'}</p>
-            <p className="text-lg font-bold text-slate-900">{
-              (() => {
-                if (inspectionMode && initialData && (initialData as any).status === 'accepted') {
-                  const agency = (agencies || []).find(a => a.id === (initialData as any).return_agency_id);
-                  return agency ? `${agency.name}${agency.address ? ' - ' + agency.address : ''}` : 'Non spécifié';
-                }
-                // À défaut d'agence de retour distincte, c'est celle du départ.
-                const agencyId = formData.step1?.returnAgencyId || formData.step1?.departureAgencyId;
-                const agency = (agencies || []).find(a => a.id === agencyId);
-                if (agency) return `${agency.name}${agency.address ? ' - ' + agency.address : ''}`;
-                return formData.step1?.returnLocation || formData.step1?.departureLocation || 'Non spécifié';
-              })()
-            }</p>
-          </div>
-          {formData.step3?.selectedDriver && (
-            <div className="bg-white rounded-lg p-4 border border-slate-200">
-              <p className="text-sm font-bold text-slate-700 mb-1">🧑‍✈️ {lang === 'fr' ? 'Chauffeur' : 'السائق'}</p>
-              <p className="text-lg font-bold text-slate-900">{formData.step3.selectedDriver.fullName}</p>
-            </div>
-          )}
         </div>
       </div>
 
-          {/* Pricing Breakdown */}
-          <div className="bg-white rounded-2xl shadow-lg p-6 border border-slate-200">
-            <h4 className="text-lg font-black text-slate-900 mb-6">
-              💰 {lang === 'fr' ? 'Décomposition du Prix' : 'تفصيل السعر'}
-            </h4>
-
-            <div className="space-y-4">
-              {/* Base Price Breakdown */}
-              <div className="bg-slate-50 rounded-lg p-4">
-                <h5 className="font-bold text-slate-900 mb-3">{lang === 'fr' ? 'Prix de Base du Véhicule' : 'سعر المركبة الأساسي'}</h5>
-                <div className="space-y-2">
-                  {/* Décomposition réelle appliquée au total : mois, puis semaines,
-                      puis jours — chaque ligne n'apparaît que si elle est facturée. */}
-                  {months > 0 && (
-                    <div className="flex justify-between items-center">
-                      <span>{months} {lang === 'fr' ? (months > 1 ? 'mois' : 'mois') : 'شهر'} × {fmt(unit.month)}</span>
-                      <span className="font-bold">{fmt(monthlyPrice)}</span>
-                    </div>
-                  )}
-                  {weeks > 0 && (
-                    <div className="flex justify-between items-center">
-                      <span>{weeks} {lang === 'fr' ? (weeks > 1 ? 'semaines' : 'semaine') : 'أسبوع'} × {fmt(unit.week)}</span>
-                      <span className="font-bold">{fmt(weeklyPrice)}</span>
-                    </div>
-                  )}
-                  {remainingDays > 0 && (
-                    <div className="flex justify-between items-center">
-                      <span>{remainingDays} {lang === 'fr' ? (remainingDays > 1 ? 'jours' : 'jour') : 'يوم'}{priceBreakdown.extraDaysAtMonthRate ? (lang === 'fr' ? ' supp. (tarif mensuel ÷ 30)' : ' إضافي (السعر الشهري ÷ 30)') : ''} × {fmt(priceBreakdown.dayRate)}</span>
-                      <span className="font-bold">{fmt(remainingPrice)}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between items-center border-t border-slate-300 pt-2 text-lg font-bold">
-                    <span>{lang === 'fr' ? 'Sous-total Véhicule' : 'المجموع الفرعي للمركبة'}</span>
-                    <span>{fmt(calculatedBasePrice)}</span>
-                  </div>
-                </div>
-              </div>
-
-          {/* Services */}
-          {regularServices.length > 0 && (
-            <div className="bg-blue-50 rounded-lg p-4">
-              <h5 className="font-bold text-blue-900 mb-3">{lang === 'fr' ? 'Services Supplémentaires' : 'الخدمات الإضافية'}</h5>
-              <div className="space-y-2">
-                {regularServices.map((service) => (
-                  <div key={service.id} className="flex justify-between items-center">
-                    <span>{service.name}</span>
-                    <span>{fmtDzd(service.price)}</span>
-                  </div>
-                ))}
-                <div className="flex justify-between items-center border-t border-blue-300 pt-2 font-bold">
-                  <span>{lang === 'fr' ? 'Total Services' : 'إجمالي الخدمات'}</span>
-                  <span>{fmt(servicesTotal)}</span>
-                </div>
-              </div>
+      {/* ── Tarification (gauche) · Récapitulatif (droite) ──────────────── */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
+        <div className="space-y-5 lg:col-span-3">
+          {/* Prix du véhicule */}
+          <div className={card}>
+            <div className={cardHead}>
+              <span className={cardTitle}>
+                <span className={iconTile('bg-indigo-100 text-indigo-700')}><Calendar className="h-4 w-4" /></span>
+                {T6('Prix de location du véhicule', 'سعر كراء المركبة')}
+              </span>
+              <span className="text-sm font-black text-indigo-700">{fmt(calculatedBasePrice)}</span>
             </div>
-          )}
-
-          {/* Assurance de protection sélectionnée */}
-          {formData.protectionAssurance && (
-            <div className="bg-red-50 rounded-lg p-4 border border-red-200">
-              <h5 className="font-bold text-red-900 mb-3 flex items-center gap-2">
-                🛡️ {lang === 'fr' ? 'Assurance de Protection' : 'تأمين الحماية'}
-              </h5>
-              <div className="flex justify-between items-center mb-2">
-                <span className="font-bold">{formData.protectionAssurance.name}</span>
-                <span className="text-sm text-red-700">
-                  {fmtDzd(formData.protectionAssurance.pricePerDay || 0)}/{lang === 'fr' ? 'j' : 'ي'} × {days}
-                </span>
-              </div>
-              {formData.protectionAssurance.items && formData.protectionAssurance.items.length > 0 && (
-                <div className="space-y-1 mb-2">
-                  {formData.protectionAssurance.items.map((item) => (
-                    <div key={item.linkId || item.itemId} className="flex items-center gap-2 text-sm">
-                      <span className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] flex-shrink-0 ${
-                        item.status ? 'bg-green-200 text-green-800' : 'bg-red-200 text-red-700'
-                      }`}>
-                        {item.status ? '✓' : '✕'}
-                      </span>
-                      <span className={item.status ? 'text-slate-700' : 'text-slate-400 line-through'}>{item.name}</span>
-                    </div>
-                  ))}
+            <div className="divide-y divide-slate-100 px-5 py-2 text-sm">
+              {months > 0 && (
+                <div className="flex justify-between py-2">
+                  <span className="text-slate-600">{months} {T6('mois', 'شهر')} × {fmt(unit.month)}</span>
+                  <span className="font-bold text-slate-900">{fmt(monthlyPrice)}</span>
                 </div>
               )}
-              <div className="flex justify-between items-center border-t border-red-300 pt-2 font-bold">
-                <span>{lang === 'fr' ? 'Total Assurance' : 'إجمالي التأمين'}</span>
-                <span>{fmt(protectionAssuranceCost)}</span>
+              {weeks > 0 && (
+                <div className="flex justify-between py-2">
+                  <span className="text-slate-600">{weeks} {T6(weeks > 1 ? 'semaines' : 'semaine', 'أسبوع')} × {fmt(unit.week)}</span>
+                  <span className="font-bold text-slate-900">{fmt(weeklyPrice)}</span>
+                </div>
+              )}
+              {remainingDays > 0 && (
+                <div className="flex justify-between py-2">
+                  <span className="text-slate-600">
+                    {remainingDays} {T6(remainingDays > 1 ? 'jours' : 'jour', 'يوم')}
+                    {priceBreakdown.extraDaysAtMonthRate ? T6(' supp. (tarif mensuel ÷ 30)', ' إضافي (السعر الشهري ÷ 30)') : ''} × {fmt(priceBreakdown.dayRate)}
+                  </span>
+                  <span className="font-bold text-slate-900">{fmt(remainingPrice)}</span>
+                </div>
+              )}
+              {days === 0 && (
+                <p className="py-2 text-slate-400">{T6('Renseignez les dates à l’étape 1.', 'أدخل التواريخ في الخطوة 1.')}</p>
+              )}
+            </div>
+          </div>
+
+          {/* Services + assurance */}
+          {(regularServices.length > 0 || formData.protectionAssurance) && (
+            <div className={card}>
+              <div className={cardHead}>
+                <span className={cardTitle}>
+                  <span className={iconTile('bg-cyan-100 text-cyan-700')}><Plus className="h-4 w-4" /></span>
+                  {T6('Services & assurance', 'الخدمات والتأمين')}
+                </span>
+                <span className="text-sm font-black text-cyan-700">{fmt(servicesTotal + protectionAssuranceCost)}</span>
+              </div>
+              <div className="divide-y divide-slate-100 px-5 py-2 text-sm">
+                {regularServices.map((service) => (
+                  <div key={service.id} className="flex justify-between py-2">
+                    <span className="text-slate-600">{service.name}</span>
+                    <span className="font-bold text-slate-900">{fmtDzd(service.price)}</span>
+                  </div>
+                ))}
+                {formData.protectionAssurance && (
+                  <div className="py-2">
+                    <div className="flex justify-between">
+                      <span className="font-bold text-slate-800">🛡️ {formData.protectionAssurance.name}</span>
+                      <span className="font-bold text-slate-900">{fmt(protectionAssuranceCost)}</span>
+                    </div>
+                    <p className="text-xs text-slate-500">
+                      {fmtDzd(formData.protectionAssurance.pricePerDay || 0)}/{T6('j', 'ي')} × {days}
+                    </p>
+                    {formData.protectionAssurance.items && formData.protectionAssurance.items.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {formData.protectionAssurance.items.map((item) => (
+                          <span
+                            key={item.linkId || item.itemId}
+                            className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                              item.status ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : 'bg-slate-50 text-slate-400 line-through ring-1 ring-slate-200'
+                            }`}
+                          >
+                            {item.status ? '✓' : '✕'} {item.name}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           )}
 
-          {/* Lieu de livraison + option « Livraison à l'aéroport ».
-              Le lieu n'est PAS saisi ici : il suit le LIEU DE DÉPART de la
-              réservation (étape 1) et décide du payeur de TOUS les frais de
-              livraison (option aéroport ET frais d'agence aller / retour) :
-                • départ d'Alger (Houari Boumediene) :
-                      moins de 10 jours → client ;
-                      10 jours ou plus  → propriétaire du véhicule ;
-                • départ de tout autre lieu : client, quelle que soit la durée.
-              Dans tous les cas, les frais reviennent à 100 % à CAR SALAM. */}
+          {/* Livraison — la règle d'Alger appliquée en direct */}
           {days > 0 && (
-            <div className="bg-indigo-50 rounded-lg p-4 border border-indigo-200 space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <h5 className="font-bold text-indigo-900 flex items-center gap-2">
-                  🛫 {lang === 'fr' ? 'Lieu de livraison' : 'مكان التوصيل'}
-                </h5>
-                <label className="flex items-center gap-2 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={airportFeeEnabled}
-                    onChange={e => toggleAirportFee(e.target.checked)}
-                    className="w-4 h-4 accent-indigo-600"
-                  />
-                  <span className={`text-xs font-bold ${airportFeeEnabled ? 'text-indigo-800' : 'text-slate-400'}`}>
-                    {airportFeeEnabled
-                      ? (lang === 'fr' ? 'Frais aéroport activés' : 'رسوم المطار مفعّلة')
-                      : (lang === 'fr' ? 'Frais aéroport désactivés' : 'رسوم المطار معطّلة')}
+            <div className={card}>
+              <div className={cardHead}>
+                <span className={cardTitle}>
+                  <span className={iconTile('bg-violet-100 text-violet-700')}><Truck className="h-4 w-4" /></span>
+                  {T6('Frais de livraison', 'رسوم التوصيل')}
+                </span>
+                <label className="flex cursor-pointer select-none items-center gap-2">
+                  <span className={`text-xs font-bold ${airportFeeEnabled ? 'text-violet-700' : 'text-slate-400'}`}>
+                    {airportFeeEnabled ? T6('Activés', 'مفعّلة') : T6('Désactivés', 'معطّلة')}
+                  </span>
+                  <span className="relative inline-flex">
+                    <input
+                      type="checkbox"
+                      checked={airportFeeEnabled}
+                      onChange={e => toggleAirportFee(e.target.checked)}
+                      className="peer sr-only"
+                    />
+                    <span className="h-6 w-11 rounded-full bg-slate-300 transition peer-checked:bg-violet-600" />
+                    <span className="absolute start-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition peer-checked:translate-x-5 rtl:peer-checked:-translate-x-5" />
                   </span>
                 </label>
               </div>
 
-              {/* Lieu déduit du départ, avec reprise en main possible. */}
-              <div className="rounded-lg bg-white border border-indigo-200 px-3 py-2 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-[11px] font-bold text-indigo-800">
-                    {lang === 'fr' ? 'Lieu de départ de la réservation' : 'مكان انطلاق الحجز'}
-                  </p>
-                  <label className="flex items-center gap-2 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={placeIsAuto}
-                      onChange={e => setPlaceAuto(e.target.checked)}
-                      className="w-4 h-4 accent-indigo-600"
-                    />
-                    <span className={`text-[11px] font-bold ${placeIsAuto ? 'text-indigo-800' : 'text-slate-400'}`}>
-                      {lang === 'fr' ? 'Lieu automatique' : 'المكان تلقائي'}
-                    </span>
-                  </label>
-                </div>
-
-                <p className="text-sm font-black text-indigo-900">
-                  📍 {departurePlace?.name
-                    || (lang === 'fr' ? 'Aucune agence sélectionnée' : 'لم يتم اختيار وكالة')}
-                  {departurePlace?.city && (
-                    <span className="ms-1 text-xs font-bold text-indigo-500">— {departurePlace.city}</span>
-                  )}
-                </p>
-
-                {placeIsAuto ? (
-                  <p className="text-[11px] font-medium text-indigo-700/80">
-                    {lang === 'fr'
-                      ? 'Les frais de livraison suivent ce lieu de départ — il se change à l’étape 1. Décochez « Lieu automatique » pour choisir un autre lieu.'
-                      : 'رسوم التوصيل تتبع مكان الانطلاق هذا — يمكن تغييره في الخطوة 1. ألغِ تحديد «المكان تلقائي» لاختيار مكان آخر.'}
-                  </p>
-                ) : (
-                  <div>
-                    <label className="block text-[11px] font-bold text-indigo-800 mb-1">
-                      {lang === 'fr' ? 'Lieu de livraison retenu' : 'مكان التوصيل المعتمد'}
+              <div className="space-y-4 p-5">
+                {/* Lieu de livraison */}
+                <div className="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                      {isAlgerAirportDelivery ? <Plane className="h-3.5 w-3.5" /> : <MapPin className="h-3.5 w-3.5" />}
+                      {T6('Lieu de livraison', 'مكان التوصيل')}
+                    </p>
+                    <label className="flex cursor-pointer select-none items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={placeIsAuto}
+                        onChange={e => setPlaceAuto(e.target.checked)}
+                        className="h-4 w-4 accent-violet-600"
+                      />
+                      <span className={`text-[11px] font-bold ${placeIsAuto ? 'text-violet-700' : 'text-slate-400'}`}>
+                        {T6('Suivre le lieu de départ', 'اتباع مكان الانطلاق')}
+                      </span>
                     </label>
+                  </div>
+                  {placeIsAuto ? (
+                    <p className="mt-1.5 text-sm font-black text-slate-900">
+                      📍 {departurePlace?.name || T6('Aucune agence sélectionnée', 'لم يتم اختيار وكالة')}
+                      {departurePlace?.city && <span className="ms-1 text-xs font-bold text-slate-500">— {departurePlace.city}</span>}
+                      <span className={`ms-2 rounded-md px-1.5 py-0.5 text-[10px] font-black ${isAlgerAirportDelivery ? 'bg-violet-100 text-violet-700' : 'bg-sky-100 text-sky-700'}`}>
+                        {airportLabel(airportId, lang)}
+                      </span>
+                    </p>
+                  ) : (
                     <select
                       value={airportId}
                       onChange={e => setAirportId(e.target.value)}
-                      className="w-full p-2 border border-indigo-300 rounded-lg font-bold bg-white"
+                      className={`${field} mt-2`}
                     >
                       {DELIVERY_AIRPORTS.map(a => (
                         <option key={a.id} value={a.id}>{lang === 'fr' ? a.fr : a.ar}</option>
                       ))}
                     </select>
-                  </div>
-                )}
-              </div>
-
-              {deliveryFee > 0 && (
-                <div>
-                  <label className="block text-[11px] font-bold text-indigo-800 mb-1">
-                    {lang === 'fr' ? 'Frais de livraison aéroport (DA)' : 'رسوم التوصيل إلى المطار (دج)'}
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    step={100}
-                    inputMode="decimal"
-                    dir="ltr"
-                    value={deliveryFee}
-                    onChange={e => setDeliveryFee(Math.max(0, Number(e.target.value) || 0))}
-                    className="w-full sm:w-56 p-2 border border-indigo-300 rounded-lg font-bold"
-                  />
-                </div>
-              )}
-
-              {/* Qui paie, d'après le lieu de départ et la durée. */}
-              {deliveryDestination === 'other_airport' ? (
-                <p className="text-[12px] font-medium text-indigo-800">
-                  🔵 {lang === 'fr'
-                    ? `${placeIsAuto ? 'Départ hors Alger' : 'Lieu hors Alger'} (${departurePlaceLabel}) : tous les frais de livraison sont facturés au client, quelle que soit la durée de location — conservés intégralement par CAR SALAM.`
-                    : `${placeIsAuto ? 'انطلاق خارج الجزائر' : 'مكان خارج الجزائر'} (${departurePlaceLabel}): كل رسوم التوصيل تُفوتر على العميل مهما كانت مدة الكراء — وتبقى بالكامل من حق CAR SALAM.`}
-                </p>
-              ) : isOwnerPayingAirport ? (
-                <p className="text-[12px] font-medium text-green-800">
-                  🟢 {lang === 'fr'
-                    ? `${placeIsAuto ? "Départ d'Alger" : 'Livraison à Alger'} (Houari Boumediene) · location de ${days} jour(s) (${deliveryThresholdDays} jours ou plus) : frais à la charge du propriétaire — non facturés au client, conservés par CAR SALAM.`
-                    : `انطلاق من الجزائر (هواري بومدين) · كراء ${days} يوم (${deliveryThresholdDays} أيام أو أكثر): الرسوم على عاتق المالك — لا تُفوتر على العميل، وتبقى من حق CAR SALAM.`}
-                </p>
-              ) : (
-                <p className="text-[12px] font-medium text-indigo-800">
-                  🔵 {lang === 'fr'
-                    ? `${placeIsAuto ? "Départ d'Alger" : 'Livraison à Alger'} (Houari Boumediene) · location de ${days} jour(s) (moins de ${deliveryThresholdDays}) : frais facturés au client, conservés intégralement par CAR SALAM.`
-                    : `انطلاق من الجزائر (هواري بومدين) · كراء ${days} يوم (أقل من ${deliveryThresholdDays}): الرسوم تُفوتر على العميل، وتبقى بالكامل من حق CAR SALAM.`}
-                  {deliveryFee > 0 && (
-                    <span className="block mt-1 font-bold text-indigo-900" dir="ltr">
-                      + {deliveryFee.toLocaleString()} DA
-                    </span>
                   )}
-                </p>
-              )}
-            </div>
-          )}
+                </div>
 
-          {/* Frais de livraison d'agence (aller / retour) */}
-          {agencyDelivery && (agencyDelivery.aller.amount > 0 || agencyDelivery.retour.amount > 0 || agencyDelivery.aller.enabled || agencyDelivery.retour.enabled) && (
-            <div className="bg-sky-50 rounded-lg p-4 border border-sky-200 space-y-3">
-              <div>
-                <h5 className="font-bold text-sky-900">
-                  🚚 {lang === 'fr' ? "Frais de livraison de l'agence" : 'رسوم توصيل الوكالة'}
-                </h5>
-                <p className="text-[11px] font-medium text-sky-700 mt-1">
-                  {lang === 'fr'
-                    ? "Activés automatiquement d'après les agences de départ et de retour (Alger comme inter-wilayas). Décochez pour ne pas les retenir."
-                    : 'تُفعَّل تلقائيًا حسب وكالتي الانطلاق والإرجاع (الجزائر أو بين الولايات). ألغِ التحديد لعدم احتسابها.'}
-                </p>
-                <p className="text-[11px] font-bold text-sky-800 mt-1">
-                  {isOwnerPayingAgencyDelivery
-                    ? (lang === 'fr'
-                        ? `🟢 Aéroport d'Alger · location de ${days} jour(s) (${deliveryThresholdDays} jours ou plus) : frais de livraison et de restitution pris en charge par le propriétaire — non facturés au client, conservés par CAR SALAM.`
-                        : `🟢 مطار الجزائر · كراء ${days} يوم (${deliveryThresholdDays} أيام أو أكثر): رسوم التوصيل والإرجاع على عاتق المالك — لا تُفوتر على العميل، وتبقى من حق CAR SALAM.`)
-                    : (lang === 'fr'
-                        ? `🔵 ${airportLabel(airportId, 'fr')} : frais facturés au client et conservés intégralement par CAR SALAM.`
-                        : `🔵 ${airportLabel(airportId, 'ar')}: الرسوم تُفوتر على العميل وتبقى بالكامل من حق CAR SALAM.`)}
-                </p>
-              </div>
-              {(['aller', 'retour'] as const).map(leg => {
-                const l = agencyDelivery[leg];
-                return (
-                  <div key={leg} className={`flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2 ${l.enabled ? 'border-sky-300 bg-white' : 'border-slate-200 bg-slate-50 opacity-70'}`}>
-                    <label className="flex items-center gap-2 cursor-pointer select-none flex-1 min-w-[180px]">
-                      <input
-                        type="checkbox"
-                        checked={l.enabled}
-                        onChange={e => updateDeliveryLeg(leg, { enabled: e.target.checked })}
-                        className="w-4 h-4 accent-sky-600"
-                      />
-                      <span className="text-sm font-bold text-slate-800">
-                        {leg === 'aller'
-                          ? (lang === 'fr' ? '➡️ Livraison aller' : '➡️ توصيل ذهاب')
-                          : (lang === 'fr' ? '⬅️ Livraison retour' : '⬅️ توصيل إياب')}
-                        {l.agencyName && <span className="ms-1 text-xs font-medium text-slate-500">({l.agencyName})</span>}
-                      </span>
-                    </label>
-                    <div className="flex items-center gap-2">
+                {/* Montant */}
+                {airportFeeEnabled && (
+                  <label className="block">
+                    <span className="mb-1 block text-[11px] font-bold text-slate-500">
+                      {T6('Montant des frais de livraison (DA)', 'مبلغ رسوم التوصيل (دج)')}
+                    </span>
+                    <div className="relative sm:w-64">
                       <input
                         type="number"
                         min={0}
                         step={100}
-                        value={l.amount}
-                        disabled={!l.enabled}
-                        onChange={e => updateDeliveryLeg(leg, { amount: Math.max(0, Number(e.target.value) || 0) })}
-                        className="w-28 px-2 py-1 border border-sky-200 rounded-md text-sm font-bold text-right"
+                        inputMode="decimal"
+                        dir="ltr"
+                        value={deliveryFee}
+                        onChange={e => setDeliveryFee(Math.max(0, Number(e.target.value) || 0))}
+                        className={`${field} pe-12`}
                       />
-                      <span className="text-xs font-bold text-slate-500">DA</span>
+                      <span className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-xs font-black text-slate-400">DA</span>
                     </div>
+                  </label>
+                )}
+
+                {/* Frais d'agence aller / retour */}
+                {agencyDelivery && (agencyDelivery.aller.amount > 0 || agencyDelivery.retour.amount > 0 || agencyDelivery.aller.enabled || agencyDelivery.retour.enabled) && (
+                  <div className="space-y-2">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                      {T6("Frais d'agence (aller / retour)", 'رسوم الوكالة (ذهاب / إياب)')}
+                    </p>
+                    {(['aller', 'retour'] as const).map(leg => {
+                      const l = agencyDelivery[leg];
+                      return (
+                        <div key={leg} className={`flex flex-wrap items-center gap-3 rounded-xl border px-3 py-2 ${l.enabled ? 'border-violet-200 bg-white' : 'border-slate-200 bg-slate-50 opacity-70'}`}>
+                          <label className="flex min-w-[180px] flex-1 cursor-pointer select-none items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={l.enabled}
+                              onChange={e => updateDeliveryLeg(leg, { enabled: e.target.checked })}
+                              className="h-4 w-4 accent-violet-600"
+                            />
+                            <span className="text-sm font-bold text-slate-800">
+                              {leg === 'aller' ? T6('➡️ Livraison aller', '➡️ توصيل ذهاب') : T6('⬅️ Livraison retour', '⬅️ توصيل إياب')}
+                              {l.agencyName && <span className="ms-1 text-xs font-medium text-slate-500">({l.agencyName})</span>}
+                            </span>
+                          </label>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="number"
+                              min={0}
+                              step={100}
+                              value={l.amount}
+                              disabled={!l.enabled}
+                              onChange={e => updateDeliveryLeg(leg, { amount: Math.max(0, Number(e.target.value) || 0) })}
+                              className="w-28 rounded-lg border border-slate-200 px-2 py-1 text-right text-sm font-bold"
+                            />
+                            <span className="text-xs font-bold text-slate-500">DA</span>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-                );
-              })}
-              <div className="flex justify-between items-center border-t border-sky-300 pt-2 font-bold text-sky-900">
-                <span>{lang === 'fr' ? 'Total livraison' : 'إجمالي التوصيل'}</span>
-                <span className={isOwnerPayingAgencyDelivery ? 'text-green-700' : ''}>
-                  {fmt(agencyDeliveryAmount)}
-                  {isOwnerPayingAgencyDelivery && (
-                    <span className="ms-2 text-[11px] font-bold">
-                      ({lang === 'fr' ? 'non facturé au client' : 'غير مفوترة على العميل'})
+                )}
+
+                {/* Qui paie ? */}
+                <div className={`rounded-2xl border p-4 ${deliveryCaseMeta.cls}`}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`rounded-full px-2.5 py-1 text-[11px] font-black ${deliveryCaseMeta.badgeCls}`}>
+                      {deliveryCaseMeta.badge}
                     </span>
+                    <span className={`text-xs font-black ${deliveryCaseMeta.textCls}`}>{deliveryCaseMeta.title}</span>
+                  </div>
+                  <p className={`mt-2 text-xs font-medium leading-relaxed ${deliveryCaseMeta.textCls}`}>{deliveryCaseMeta.text}</p>
+                  {deliveryFeesTotalAmount > 0 && (
+                    <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                      <div className="rounded-xl bg-white/80 px-3 py-2 ring-1 ring-black/5">
+                        <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{T6('Total livraison', 'إجمالي التوصيل')}</p>
+                        <p className="text-sm font-black text-slate-900">{fmt(deliveryFeesTotalAmount)}</p>
+                      </div>
+                      <div className="rounded-xl bg-white/80 px-3 py-2 ring-1 ring-black/5">
+                        <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{T6('Payé par le client', 'يدفعه العميل')}</p>
+                        <p className={`text-sm font-black ${deliveryClientShare > 0 ? 'text-sky-700' : 'text-slate-400'}`}>{fmt(deliveryClientShare)}</p>
+                      </div>
+                      <div className="rounded-xl bg-white/80 px-3 py-2 ring-1 ring-black/5">
+                        <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{T6('Déduit du propriétaire', 'يُخصم من المالك')}</p>
+                        <p className={`text-sm font-black ${deliveryOwnerShare > 0 ? 'text-violet-700' : 'text-slate-400'}`}>{fmt(deliveryOwnerShare)}</p>
+                      </div>
+                    </div>
                   )}
-                </span>
+                  <p className="mt-2 text-[10px] font-semibold text-slate-500">
+                    {T6('Les frais de livraison reviennent toujours à 100 % à CAR SALAM.', 'رسوم التوصيل تعود دائمًا بنسبة 100٪ إلى CAR SALAM.')}
+                  </p>
+                </div>
               </div>
             </div>
           )}
 
-          {/* TVA Section */}
-          <div className="bg-yellow-50 rounded-lg p-4 border border-yellow-200">
-            <div className="flex items-center justify-between mb-3">
-              <h5 className="font-bold text-yellow-900">{lang === 'fr' ? 'Taxe sur la Valeur Ajoutée (TVA)' : 'ضريبة القيمة المضافة (TVA)'}</h5>
-              <label className="flex items-center gap-2">
+          {/* TVA */}
+          <div className={card}>
+            <div className={cardHead}>
+              <span className={cardTitle}>
+                <span className={iconTile('bg-yellow-100 text-yellow-700')}><Percent className="h-4 w-4" /></span>
+                {T6('TVA', 'ضريبة القيمة المضافة')}
+              </span>
+              <label className="flex cursor-pointer items-center gap-2">
                 <input
                   type="checkbox"
                   checked={tvaEnabled}
                   onChange={(e) => setTvaEnabled(e.target.checked)}
-                  className="w-4 h-4 text-yellow-600 border-yellow-300 rounded focus:ring-yellow-500"
+                  className="h-4 w-4 accent-yellow-600"
                 />
-                <span className="font-bold text-yellow-900">{lang === 'fr' ? 'Appliquer TVA' : 'تطبيق TVA'}</span>
+                <span className="text-xs font-bold text-slate-700">{T6('Appliquer la TVA', 'تطبيق TVA')}</span>
               </label>
             </div>
-
             {tvaEnabled && (
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-sm font-bold text-yellow-800 mb-2">
-                    {lang === 'fr' ? 'Taux de TVA' : 'معدل TVA'}
-                  </label>
-                  <select
-                    value={tvaRate}
-                    onChange={(e) => setTvaRate(Number(e.target.value))}
-                    className="w-full p-2 border border-yellow-300 rounded-lg focus:ring-2 focus:ring-yellow-500 focus:border-transparent"
-                  >
-                    {tvaRates.map((rate) => (
-                      <option key={rate} value={rate}>{rate}%</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="flex justify-between items-center text-lg font-bold text-yellow-900">
-                  <span>TVA ({tvaRate}%)</span>
-                  <span>{fmt(tvaAmount)}</span>
-                </div>
+              <div className="flex flex-wrap items-center justify-between gap-3 p-5">
+                <select
+                  value={tvaRate}
+                  onChange={(e) => setTvaRate(Number(e.target.value))}
+                  className={`${field} w-40`}
+                >
+                  {tvaRates.map((r) => (
+                    <option key={r} value={r}>{r}%</option>
+                  ))}
+                </select>
+                <span className="text-lg font-black text-yellow-800">TVA ({tvaRate}%) : {fmt(tvaAmount)}</span>
               </div>
             )}
           </div>
 
-          {/* Final Total — toujours éditable, pas de case à cocher */}
-          <div className="bg-gradient-to-r from-green-50 to-emerald-50 rounded-xl p-5 border-2 border-green-200">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <p className="text-xl font-black text-green-900">
-                  {lang === 'fr' ? 'TOTAL LOCATION' : 'إجمالي التأجير'}
-                </p>
-                <p className="text-xs text-green-700 mt-1">
-                  {isManualTotal
-                    ? (lang === 'fr'
-                        ? `Montant forcé — calculé : ${fmt(computedPrice)}`
-                        : `مبلغ مُحدَّد يدويًا — المحسوب: ${fmt(computedPrice)}`)
-                    : (lang === 'fr'
-                        ? 'Calculé automatiquement — modifiable directement'
-                        : 'محسوب تلقائيًا — قابل للتعديل مباشرة')}
-                </p>
+          {/* Caution */}
+          <div className={card}>
+            <div className={cardHead}>
+              <span className={cardTitle}>
+                <span className={iconTile('bg-slate-100 text-slate-700')}><ShieldCheck className="h-4 w-4" /></span>
+                {T6('Caution (remboursable)', 'الضمان (قابل للاسترداد)')}
+              </span>
+              <label className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={cautionEnabled}
+                  onChange={(e) => setCautionEnabled(e.target.checked)}
+                  className="h-4 w-4 accent-blue-600"
+                />
+                <span className="text-xs font-bold text-slate-700">{T6('Activer', 'تفعيل')}</span>
+              </label>
+            </div>
+            {cautionEnabled && (
+              <div className="grid grid-cols-1 gap-3 p-5 sm:grid-cols-3">
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-bold text-slate-500">{T6('Devise', 'العملة')}</span>
+                  <select
+                    value={cautionCurrency}
+                    onChange={(e) => {
+                      setCautionCurrency(e.target.value as 'DZD' | 'EUR');
+                      if (e.target.value === 'DZD') setEuroAmount('');
+                      else setEditedDeposit('');
+                    }}
+                    className={field}
+                  >
+                    <option value="DZD">DZD (DA)</option>
+                    <option value="EUR">EUR (€)</option>
+                  </select>
+                </label>
+                {cautionCurrency === 'DZD' ? (
+                  <label className="block sm:col-span-2">
+                    <span className="mb-1 block text-[11px] font-bold text-slate-500">{T6('Montant (DA)', 'المبلغ (دج)')}</span>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      value={editedDeposit === '' ? '' : editedDeposit}
+                      onChange={(e) => {
+                        const value = e.target.value.trim();
+                        if (value === '') { setEditedDeposit(''); return; }
+                        const numValue = parseInt(value, 10);
+                        if (!isNaN(numValue) && numValue >= 0) setEditedDeposit(numValue);
+                      }}
+                      className={`${field} text-right`}
+                      placeholder="0"
+                    />
+                  </label>
+                ) : (
+                  <>
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] font-bold text-slate-500">{T6('Montant (€)', 'المبلغ (€)')}</span>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        value={euroAmount === '' ? '' : euroAmount}
+                        onChange={(e) => {
+                          const value = e.target.value.trim();
+                          if (value === '') { setEuroAmount(''); return; }
+                          const numValue = parseFloat(value);
+                          if (!isNaN(numValue) && numValue >= 0) setEuroAmount(numValue);
+                        }}
+                        className={`${field} text-right`}
+                        placeholder="0"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] font-bold text-slate-500">{T6('Taux (DA/€)', 'السعر (دج/€)')}</span>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        value={euroRate === '' ? '' : euroRate}
+                        onChange={(e) => {
+                          setRateTouched(true);
+                          const value = e.target.value.trim();
+                          if (value === '') { setEuroRate(''); return; }
+                          const numValue = parseFloat(value);
+                          if (!isNaN(numValue) && numValue > 0) setEuroRate(numValue);
+                        }}
+                        className={`${field} text-right`}
+                        placeholder="145"
+                      />
+                    </label>
+                    {euroAmount && euroRate && (
+                      <p className="text-sm font-bold text-blue-700 sm:col-span-3">
+                        = {Math.round(Number(euroAmount) * Number(euroRate)).toLocaleString()} DA
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* ── Récapitulatif (ticket) ──────────────────────────────────────── */}
+        <div className="lg:col-span-2">
+          <div className="space-y-5 lg:sticky lg:top-4">
+            <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-lg">
+              <div className="flex items-center justify-between bg-slate-900 px-5 py-4 text-white">
+                <span className="flex items-center gap-2 text-sm font-black uppercase tracking-wide">
+                  <Receipt className="h-4 w-4 text-emerald-300" />
+                  {T6('Récapitulatif client', 'ملخص العميل')}
+                </span>
+                <span className="text-[11px] font-bold text-white/60">
+                  {[
+                    months > 0 ? `${months} ${T6('mois', 'شهر')}` : null,
+                    weeks > 0 ? `${weeks} ${T6('sem.', 'أسبوع')}` : null,
+                    remainingDays > 0 ? `${remainingDays} ${T6('j', 'ي')}` : null,
+                  ].filter(Boolean).join(' + ') || '—'}
+                </span>
               </div>
 
-              <div className="flex items-center gap-2">
-                <div className="relative">
+              <div className="divide-y divide-dashed divide-slate-200 px-5">
+                <div className={receiptRow}>
+                  <span className="text-slate-600">{T6('Location du véhicule', 'كراء المركبة')} <span className="text-xs text-slate-400">({days} {T6('j', 'ي')})</span></span>
+                  <span className="font-bold text-slate-900">{fmt(calculatedBasePrice)}</span>
+                </div>
+                {servicesTotal > 0 && (
+                  <div className={receiptRow}>
+                    <span className="text-slate-600">{T6('Services', 'الخدمات')}</span>
+                    <span className="font-bold text-slate-900">{fmt(servicesTotal)}</span>
+                  </div>
+                )}
+                {protectionAssuranceCost > 0 && (
+                  <div className={receiptRow}>
+                    <span className="text-slate-600">{T6('Assurance de protection', 'تأمين الحماية')}</span>
+                    <span className="font-bold text-slate-900">{fmt(protectionAssuranceCost)}</span>
+                  </div>
+                )}
+                {deliveryFeeAmount > 0 && (
+                  <div className={receiptRow}>
+                    <span className="text-slate-600">
+                      {T6('Frais de livraison', 'رسوم التوصيل')}
+                      <span className="block text-[11px] text-slate-400">{airportLabel(airportId, lang)}</span>
+                      {clientDeliveryFee === 0 && (
+                        <span className="mt-0.5 inline-block rounded bg-violet-50 px-1.5 py-0.5 text-[10px] font-bold text-violet-700 ring-1 ring-violet-200">
+                          {T6('Offerte au client · déduite du propriétaire', 'مجانية للعميل · تُخصم من المالك')}
+                        </span>
+                      )}
+                    </span>
+                    <span className={`font-bold ${clientDeliveryFee === 0 ? 'text-slate-400 line-through' : 'text-slate-900'}`}>
+                      {clientDeliveryFee === 0 ? fmt(deliveryFeeAmount) : `+ ${fmt(deliveryFeeAmount)}`}
+                    </span>
+                  </div>
+                )}
+                {(['aller', 'retour'] as const).map(leg => {
+                  const l = agencyDelivery?.[leg];
+                  if (!l || !l.enabled || !(l.amount > 0)) return null;
+                  return (
+                    <div key={leg} className={receiptRow}>
+                      <span className="text-slate-600">
+                        {leg === 'aller' ? T6('Livraison aller', 'توصيل ذهاب') : T6('Livraison retour', 'توصيل إياب')}
+                        {isOwnerPayingAgencyDelivery && (
+                          <span className="mt-0.5 block text-[10px] font-bold text-violet-700">{T6('déduite du propriétaire', 'تُخصم من المالك')}</span>
+                        )}
+                      </span>
+                      <span className={`font-bold ${isOwnerPayingAgencyDelivery ? 'text-slate-400 line-through' : 'text-slate-900'}`}>
+                        {fmtDzd(l.amount)}
+                      </span>
+                    </div>
+                  );
+                })}
+                {tvaEnabled && tvaAmount > 0 && (
+                  <div className={receiptRow}>
+                    <span className="text-slate-600">TVA ({tvaRate}%)</span>
+                    <span className="font-bold text-slate-900">{fmt(tvaAmount)}</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Total — modifiable */}
+              <div className="mx-5 my-4 rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50 p-4 ring-1 ring-emerald-200">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-black uppercase tracking-wide text-emerald-900">{T6('Total à payer', 'المجموع المستحق')}</p>
+                    <p className="text-[11px] text-emerald-700">
+                      {isManualTotal
+                        ? T6(`Montant forcé — calculé : ${fmt(computedPrice)}`, `مبلغ مُحدَّد يدويًا — المحسوب: ${fmt(computedPrice)}`)
+                        : T6('Calculé — modifiable', 'محسوب — قابل للتعديل')}
+                    </p>
+                  </div>
+                  {isManualTotal && (
+                    <button
+                      type="button"
+                      onClick={() => setManualTotal('')}
+                      title={T6('Revenir au total calculé', 'العودة إلى المجموع المحسوب')}
+                      className="rounded-lg bg-white px-2.5 py-1.5 text-sm font-black text-emerald-800 ring-1 ring-emerald-300 hover:bg-emerald-50"
+                    >
+                      ↺
+                    </button>
+                  )}
+                </div>
+                <div className="relative mt-3">
                   <input
                     type="number"
                     inputMode="decimal"
@@ -4104,469 +4378,125 @@ export const Step6FinalPricing: React.FC<{
                       const value = e.target.value.trim();
                       if (value === '') { setManualTotal(''); return; }
                       const numValue = parseFloat(value);
-                      if (!isNaN(numValue) && numValue >= 0) {
-                        setManualTotal(roundIn(numValue, paymentCurrency));
-                      }
+                      if (!isNaN(numValue) && numValue >= 0) setManualTotal(roundIn(numValue, paymentCurrency));
                     }}
-                    className={`w-44 ps-3 pe-10 py-3 rounded-xl text-right text-2xl font-black focus:ring-2 focus:ring-green-500 focus:border-transparent ${
-                      isManualTotal
-                        ? 'border-2 border-amber-400 bg-amber-50 text-amber-900'
-                        : 'border-2 border-green-300 bg-white text-green-900'
+                    className={`w-full rounded-xl py-3 ps-3 pe-12 text-right text-2xl font-black focus:border-transparent focus:ring-2 focus:ring-emerald-500 ${
+                      isManualTotal ? 'border-2 border-amber-400 bg-amber-50 text-amber-900' : 'border-2 border-emerald-300 bg-white text-emerald-900'
                     }`}
                   />
-                  <span className="absolute end-3 top-1/2 -translate-y-1/2 text-lg font-black text-green-700 pointer-events-none">
+                  <span className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-lg font-black text-emerald-700">
                     {currencySymbol(paymentCurrency)}
                   </span>
                 </div>
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-semibold text-emerald-800">
+                  {paymentCurrency === 'EUR' && <span>≈ {formatMoney(totalPriceDzd, 'DZD')}</span>}
+                  {deliveryClientShare > 0 && <span>{T6('dont livraison', 'منها التوصيل')} {fmt(deliveryClientShare)}</span>}
+                  {deliveryOwnerShare > 0 && <span className="text-violet-700">{T6('livraison non incluse', 'التوصيل غير مدرج')} ({fmt(deliveryOwnerShare)})</span>}
+                </div>
+              </div>
 
-                {isManualTotal && (
-                  <button
-                    type="button"
-                    onClick={() => setManualTotal('')}
-                    title={lang === 'fr' ? 'Revenir au total calculé' : 'العودة إلى المجموع المحسوب'}
-                    className="px-3 py-3 rounded-xl bg-white border-2 border-green-300 text-green-800 font-black hover:bg-green-50 transition-colors"
-                  >
-                    ↺
-                  </button>
-                )}
+              <div className="space-y-1 px-5 pb-4 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">{T6('Caution', 'الضمان')}</span>
+                  <span className="text-right">
+                    <span className="font-bold text-slate-900">{cautionEnabled ? formatMoney(deposit, 'DZD') : '—'}</span>
+                    {cautionEnabled && (
+                      <span className="block text-[11px] font-bold text-amber-700">
+                        {cautionCurrency === 'EUR' && euroAmount !== ''
+                          ? formatMoney(Number(euroAmount), 'EUR')
+                          : `≈ ${formatMoney(fromDzd(deposit, 'EUR', rate), 'EUR')}`}
+                      </span>
+                    )}
+                  </span>
+                </div>
               </div>
             </div>
 
-            <div className="mt-3 pt-3 border-t border-green-200 flex flex-wrap gap-x-6 gap-y-1 text-sm text-green-700">
-              {paymentCurrency === 'EUR' && (
-                <span>{lang === 'fr' ? 'Équivalent :' : 'المعادل:'} <span className="font-bold">{formatMoney(totalPriceDzd, 'DZD')}</span></span>
-              )}
-              {tvaEnabled && (
-                <span>{lang === 'fr' ? 'Dont TVA :' : 'تشمل TVA:'} <span className="font-bold">{fmt(tvaAmount)}</span> ({tvaRate}%)</span>
-              )}
-            </div>
-          </div>
-
-          {/* Deposit with toggle and manual edit, only display if activated */}
-          <div className="space-y-3 py-3 border-t border-slate-300">
-            <label className="flex items-center gap-2 ml-4">
-              <input
-                type="checkbox"
-                checked={cautionEnabled}
-                onChange={(e) => setCautionEnabled(e.target.checked)}
-                className="w-4 h-4 text-blue-600 border-blue-300 rounded focus:ring-blue-500"
-              />
-              <span className="font-bold text-blue-700">{lang === 'fr' ? 'Activer Caution' : 'تفعيل الضمان'}</span>
-            </label>
-            {cautionEnabled && (
-              <div className="ml-4 space-y-3">
-                {/* Currency Selector */}
-                <div className="flex gap-2 items-center">
-                  <span className="font-bold text-blue-700">{lang === 'fr' ? 'Devise' : 'العملة'}: </span>
-                  <select
-                    value={cautionCurrency}
-                    onChange={(e) => {
-                      setCautionCurrency(e.target.value as 'DZD' | 'EUR');
-                      if (e.target.value === 'DZD') {
-                        setEuroAmount('');
-                      } else {
-                        setEditedDeposit('');
-                      }
-                    }}
-                    className="p-2 border border-blue-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent font-bold"
-                  >
-                    <option value="DZD">DZD (DA)</option>
-                    <option value="EUR">EUR (€)</option>
-                  </select>
+            {/* Paiement */}
+            <div className={card}>
+              <div className={cardHead}>
+                <span className={cardTitle}>
+                  <span className={iconTile('bg-emerald-100 text-emerald-700')}><Wallet className="h-4 w-4" /></span>
+                  {T6('Paiement', 'الدفع')}
+                </span>
+                <span className="text-[11px] font-bold uppercase tracking-widest text-slate-500">
+                  {paymentCurrency === 'EUR' ? 'EUR (€)' : 'DZD (DA)'}
+                </span>
+              </div>
+              <div className="space-y-4 p-5">
+                <div>
+                  <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-200">
+                    <div
+                      className="bg-emerald-500 transition-all duration-300"
+                      style={{ width: `${totalPrice > 0 ? Math.min(100, (advancePayment / totalPrice) * 100) : 0}%` }}
+                    />
+                  </div>
+                  <div className="mt-1.5 flex justify-between text-xs font-black">
+                    <span className="text-emerald-700">{T6('Payé', 'مدفوع')} {fmt(advancePayment)}</span>
+                    <span className={remainingPayment > 0 ? 'text-amber-700' : 'text-slate-400'}>{T6('Reste', 'المتبقي')} {fmt(remainingPayment)}</span>
+                  </div>
                 </div>
 
-                {/* DZD Mode */}
-                {cautionCurrency === 'DZD' && (
-                  <div className="flex gap-2 items-center">
-                    <span className="font-bold text-blue-700">{lang === 'fr' ? 'Caution (remboursable)' : 'الضمان (قابل للاسترداد)'}: </span>
-                    <input
-                      type="number"
-                      inputMode="decimal"
-                      value={editedDeposit === '' ? '' : editedDeposit}
-                      onChange={(e) => {
-                        const value = e.target.value.trim();
-                        if (value === '') {
-                          setEditedDeposit('');
-                        } else {
-                          const numValue = parseInt(value, 10);
-                          if (!isNaN(numValue) && numValue >= 0) {
-                            setEditedDeposit(numValue);
-                          }
-                        }
-                      }}
-                      className="w-32 p-2 border border-blue-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-right font-bold"
-                      placeholder="0"
-                    />
-                    <span className="text-blue-700 font-bold">DA</span>
-                  </div>
-                )}
-
-                {/* EUR Mode */}
-                {cautionCurrency === 'EUR' && (
-                  <div className="space-y-2">
-                    <div className="flex gap-2 items-center">
-                      <span className="font-bold text-blue-700">{lang === 'fr' ? 'Montant EUR' : 'المبلغ بالیورو'}: </span>
+                <label className="block">
+                  <span className="mb-1 flex items-center justify-between text-[11px] font-bold text-slate-500">
+                    {T6('Acompte à la réservation', 'الدفعة الأولى عند الحجز')}
+                    <span className="font-medium">
+                      {advanceInput === '' ? T6('par défaut : totalité', 'افتراضيًا: المبلغ كاملًا') : T6('personnalisé', 'مخصص')}
+                    </span>
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <div className="relative flex-1">
                       <input
                         type="number"
                         inputMode="decimal"
-                        value={euroAmount === '' ? '' : euroAmount}
+                        min="0"
+                        max={totalPrice}
+                        step={paymentCurrency === 'EUR' ? '0.01' : '1'}
+                        value={advanceInput === '' ? totalPrice : advanceInput}
                         onChange={(e) => {
                           const value = e.target.value.trim();
-                          if (value === '') {
-                            setEuroAmount('');
-                          } else {
-                            const numValue = parseFloat(value);
-                            if (!isNaN(numValue) && numValue >= 0) {
-                              setEuroAmount(numValue);
-                            }
-                          }
+                          if (value === '') { setAdvanceInput(''); return; }
+                          const n = parseFloat(value);
+                          if (!isNaN(n) && n >= 0) setAdvanceInput(roundIn(Math.min(n, totalPrice), paymentCurrency));
                         }}
-                        className="w-32 p-2 border border-blue-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-right font-bold"
-                        placeholder="0"
+                        className={`${field} pe-10 text-right text-lg font-black`}
                       />
-                      <span className="text-blue-700 font-bold">€</span>
+                      <span className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 font-black text-slate-400">
+                        {currencySymbol(paymentCurrency)}
+                      </span>
                     </div>
-
-                    <div className="flex gap-2 items-center">
-                      <span className="font-bold text-blue-700">{lang === 'fr' ? 'Taux de change' : 'سعر الصرف'}: </span>
-                      <input
-                        type="number"
-                        inputMode="decimal"
-                        value={euroRate === '' ? '' : euroRate}
-                        onChange={(e) => {
-                          setRateTouched(true);
-                          const value = e.target.value.trim();
-                          if (value === '') {
-                            setEuroRate('');
-                          } else {
-                            const numValue = parseFloat(value);
-                            if (!isNaN(numValue) && numValue > 0) {
-                              setEuroRate(numValue);
-                            }
-                          }
-                        }}
-                        className="w-32 p-2 border border-blue-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-right font-bold"
-                        placeholder="145"
-                      />
-                      <span className="text-blue-700 font-bold">DA/€</span>
-                    </div>
-
-                    {euroAmount && euroRate && (
-                      <div className="p-2 bg-blue-50 rounded-lg border border-blue-200">
-                        <p className="text-sm text-blue-700">
-                          {lang === 'fr' ? '= ' : '= '} 
-                          <span className="font-bold">{Math.round(Number(euroAmount) * Number(euroRate)).toLocaleString()}</span> DA
-                        </p>
-                      </div>
+                    {advanceInput !== '' && (
+                      <button
+                        type="button"
+                        onClick={() => setAdvanceInput('')}
+                        title={T6('Remettre au total', 'إعادة إلى المجموع')}
+                        className="rounded-xl bg-white px-3 py-2.5 font-black text-emerald-800 ring-1 ring-emerald-300 hover:bg-emerald-50"
+                      >
+                        ↺
+                      </button>
                     )}
                   </div>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+                </label>
 
-      {/* PRICING SUMMARY & VERIFICATION */}
-      <div className="bg-gradient-to-r from-indigo-50 to-purple-50 rounded-2xl p-6 border-2 border-indigo-200">
-        <h4 className="text-lg font-black text-indigo-900 mb-4">📋 {lang === 'fr' ? 'Vérification Finale' : 'التحقق النهائي'}</h4>
-        
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {/* Left Column - Pricing */}
-          <div className="space-y-2 bg-white rounded-lg p-4 border border-indigo-200">
-            <h5 className="font-bold text-indigo-900 text-center mb-3">💰 {lang === 'fr' ? 'Détails des Prix' : 'تفاصيل الأسعار'}</h5>
-            
-            <div className="flex justify-between text-sm">
-              <span className="text-indigo-700">{lang === 'fr' ? 'Prix Base:' : 'السعر الأساسي:'}</span>
-              <span className="font-bold text-indigo-900">{fmt(calculatedBasePrice)}</span>
-            </div>
-
-            {servicesTotal > 0 && (
-              <div className="flex justify-between text-sm">
-                <span className="text-indigo-700">{lang === 'fr' ? 'Services:' : 'الخدمات:'}</span>
-                <span className="font-bold text-indigo-900">{fmt(servicesTotal)}</span>
-              </div>
-            )}
-            
-            {deliveryFeeAmount > 0 && (
-              <div className="flex justify-between text-sm">
-                <span className="text-indigo-700">
-                  {lang === 'fr'
-                    ? `Livraison aéroport — ${airportLabel(airportId, 'fr')}`
-                    : `توصيل المطار — ${airportLabel(airportId, 'ar')}`}
-                  {clientDeliveryFee === 0 && (
-                    <span className="ms-1 text-xs font-medium text-green-700">
-                      ({lang === 'fr' ? 'à la charge du propriétaire' : 'على عاتق المالك'})
-                    </span>
-                  )}
-                  :
-                </span>
-                <span className={`font-bold ${clientDeliveryFee === 0 ? 'text-green-700 line-through' : 'text-indigo-900'}`}>
-                  {fmt(deliveryFeeAmount)}
-                </span>
-              </div>
-            )}
-
-            {agencyDelivery?.aller.enabled && agencyDelivery.aller.amount > 0 && (
-              <div className="flex justify-between text-sm">
-                <span className="text-indigo-700">
-                  {lang === 'fr' ? 'Livraison aller:' : 'توصيل ذهاب:'}
-                  {isOwnerPayingAgencyDelivery && (
-                    <span className="ms-1 text-xs font-medium text-green-700">
-                      ({lang === 'fr' ? 'à la charge du propriétaire' : 'على عاتق المالك'})
-                    </span>
-                  )}
-                </span>
-                <span className={`font-bold ${isOwnerPayingAgencyDelivery ? 'text-green-700 line-through' : 'text-indigo-900'}`}>
-                  {fmtDzd(agencyDelivery.aller.amount)}
-                </span>
-              </div>
-            )}
-            {agencyDelivery?.retour.enabled && agencyDelivery.retour.amount > 0 && (
-              <div className="flex justify-between text-sm">
-                <span className="text-indigo-700">
-                  {lang === 'fr' ? 'Livraison retour:' : 'توصيل إياب:'}
-                  {isOwnerPayingAgencyDelivery && (
-                    <span className="ms-1 text-xs font-medium text-green-700">
-                      ({lang === 'fr' ? 'à la charge du propriétaire' : 'على عاتق المالك'})
-                    </span>
-                  )}
-                </span>
-                <span className={`font-bold ${isOwnerPayingAgencyDelivery ? 'text-green-700 line-through' : 'text-indigo-900'}`}>
-                  {fmtDzd(agencyDelivery.retour.amount)}
-                </span>
-              </div>
-            )}
-            {deliveryFeesTotalAmount > 0 && (() => {
-              // Les frais facturés au client et ceux laissés au propriétaire
-              // peuvent coexister : une livraison à Oran est toujours au
-              // propriétaire, alors que des frais d'agence restent facturés au
-              // client sur une location de moins de 10 jours.
-              const clientShare = clientDeliveryFee + clientAgencyDeliveryAmount;
-              const ownerShare = deliveryFeesTotalAmount - clientShare;
-              return (
-                <p className="text-[11px] font-medium text-indigo-700/80 border-t border-indigo-100 pt-2">
-                  {lang === 'fr'
-                    ? `Frais de livraison / restitution : ${fmt(deliveryFeesTotalAmount)} — conservés intégralement par CAR SALAM`
-                    : `رسوم التوصيل/الإرجاع: ${fmt(deliveryFeesTotalAmount)} — تبقى بالكامل من حق CAR SALAM`}
-                  {clientShare > 0 && (lang === 'fr'
-                    ? ` · ${fmt(clientShare)} facturés au client`
-                    : ` · ${fmt(clientShare)} مفوترة على العميل`)}
-                  {ownerShare > 0 && (lang === 'fr'
-                    ? ` · ${fmt(ownerShare)} à la charge du propriétaire`
-                    : ` · ${fmt(ownerShare)} على عاتق المالك`)}
-                </p>
-              );
-            })()}
-
-            {tvaEnabled && tvaAmount > 0 && (
-              <div className="flex justify-between text-sm">
-                <span className="text-indigo-700">{lang === 'fr' ? 'TVA (' + tvaRate + '%):' : 'TVA (' + tvaRate + '%):'}</span>
-                <span className="font-bold text-indigo-900">{fmt(tvaAmount)}</span>
-              </div>
-            )}
-
-            <div className="border-t border-indigo-200 pt-2 flex justify-between text-base font-bold">
-              <span className="text-indigo-900">{lang === 'fr' ? 'TOTAL:' : 'المجموع:'}</span>
-              <span className="text-lg text-indigo-600">{fmt(totalPrice)}</span>
-            </div>
-
-            {paymentCurrency === 'EUR' && (
-              <div className="flex justify-between text-xs">
-                <span className="text-indigo-500">{lang === 'fr' ? 'Équivalent DZD:' : 'المعادل بالدينار:'}</span>
-                <span className="font-bold text-indigo-500">{formatMoney(totalPriceDzd, 'DZD')}</span>
-              </div>
-            )}
-
-            <div className="flex justify-between text-sm pt-2">
-              <span className="text-indigo-700">{lang === 'fr' ? 'Caution:' : 'الضمان:'}</span>
-              <span className="text-right">
-                <span className="font-bold text-indigo-900">{formatMoney(deposit, 'DZD')}</span>
-                {/* Saisie en euros ⇒ c'est ce montant qui fait foi, pas sa conversion. */}
-                <span className="block text-xs font-bold text-amber-700">
-                  {cautionCurrency === 'EUR' && euroAmount !== ''
-                    ? formatMoney(Number(euroAmount), 'EUR')
-                    : `≈ ${formatMoney(fromDzd(deposit, 'EUR', rate), 'EUR')}`}
-                </span>
-              </span>
-            </div>
-          </div>
-
-          {/* Right Column - Duration & Payment */}
-          <div className="space-y-2 bg-white rounded-lg p-4 border border-indigo-200">
-            <h5 className="font-bold text-indigo-900 text-center mb-3">⏱️ {lang === 'fr' ? 'Durée et Paiement' : 'المدة والدفع'}</h5>
-            
-            <div className="flex justify-between text-sm">
-              <span className="text-indigo-700">{lang === 'fr' ? 'Nombre de jours:' : 'عدد الأيام:'}</span>
-              <span className="font-bold text-indigo-900">{days}</span>
-            </div>
-            
-            <div className="flex justify-between text-sm">
-              <span className="text-indigo-700">{lang === 'fr' ? 'Semaines:' : 'الأسابيع:'}</span>
-              <span className="font-bold text-indigo-900">{durationWeeks}</span>
-            </div>
-            
-            <div className="flex justify-between text-sm">
-              <span className="text-indigo-700">{lang === 'fr' ? 'Jours restants:' : 'الأيام المتبقية:'}</span>
-              <span className="font-bold text-indigo-900">{durationRemainingDays}</span>
-            </div>
-
-            <div className="flex justify-between text-sm">
-              <span className="text-indigo-700">{lang === 'fr' ? 'Facturation:' : 'الفوترة:'}</span>
-              <span className="font-bold text-indigo-900">
-                {[
-                  months > 0 ? `${months} ${lang === 'fr' ? 'mois' : 'شهر'}` : null,
-                  weeks > 0 ? `${weeks} ${lang === 'fr' ? (weeks > 1 ? 'sem.' : 'sem.') : 'أسبوع'}` : null,
-                  remainingDays > 0 ? `${remainingDays} ${lang === 'fr' ? 'j' : 'ي'}` : null,
-                ].filter(Boolean).join(' + ') || '—'}
-              </span>
-            </div>
-
-            <div className="border-t border-indigo-200 pt-2">
-              <div className="flex justify-between text-sm mb-2">
-                <span className="text-indigo-700">{lang === 'fr' ? 'Acompte:' : 'الدفعة الأولى:'}</span>
-                <span className="font-bold text-indigo-900">{fmt(advancePayment)}</span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-indigo-700">{lang === 'fr' ? 'Reste à payer:' : 'المتبقي:'}</span>
-                <span className="font-bold text-indigo-900">{fmt(remainingPayment)}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Data Storage Info */}
-        <div className="mt-4 bg-indigo-100 rounded-lg p-3 border border-indigo-300">
-          <p className="text-xs text-indigo-900 mb-2">
-            <span className="font-bold">💾 {lang === 'fr' ? 'Cette étape sauvegarde:' : 'هذه الخطوة تحفظ:'}</span>
-          </p>
-          <ul className="text-xs text-indigo-800 space-y-1 ml-4">
-            <li>✓ {lang === 'fr' ? 'Devise de règlement: ' : 'عملة الدفع: '}<span className="font-bold">{paymentCurrency === 'EUR' ? `EUR (${rate} DA/€)` : 'DZD'}</span></li>
-            <li>✓ {lang === 'fr' ? 'Prix Total: ' : 'السعر الكلي: '}<span className="font-bold">{fmt(totalPrice)}</span>{paymentCurrency === 'EUR' && <span className="opacity-70"> · {formatMoney(totalPriceDzd, 'DZD')}</span>}</li>
-            <li>✓ {lang === 'fr' ? 'Acompte: ' : 'الدفعة الأولى: '}<span className="font-bold">{fmt(advancePayment)}</span></li>
-            <li>✓ {lang === 'fr' ? 'Reste à payer: ' : 'المتبقي: '}<span className="font-bold">{fmt(remainingPayment)}</span></li>
-            <li>✓ {lang === 'fr' ? 'Caution: ' : 'الضمان: '}<span className="font-bold">{formatMoney(deposit, 'DZD')}</span></li>
-            <li>✓ {lang === 'fr' ? 'Durée: ' : 'المدة: '}<span className="font-bold">{days} {lang === 'fr' ? 'jours' : 'أيام'}</span></li>
-            <li>✓ {lang === 'fr' ? 'TVA Appliquée: ' : 'تطبيق TVA: '}<span className="font-bold">{tvaEnabled ? (lang === 'fr' ? 'Oui (' + tvaRate + '%)' : 'نعم (' + tvaRate + '%)') : (lang === 'fr' ? 'Non' : 'لا')}</span></li>
-          </ul>
-        </div>
-      </div>
-
-      {/* ── Modalités de paiement ─────────────────────────────────────────── */}
-      <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 bg-slate-50 border-b border-slate-200">
-          <h4 className="text-lg font-black text-slate-900">
-            💳 {lang === 'fr' ? 'Modalités de Paiement' : 'شروط الدفع'}
-          </h4>
-          <span className="text-xs font-bold uppercase tracking-widest text-slate-500">
-            {lang === 'fr' ? 'Réglé en' : 'الدفع بـ'} {paymentCurrency === 'EUR' ? 'EUR (€)' : 'DZD (DA)'}
-          </span>
-        </div>
-
-        <div className="p-6 space-y-6">
-          {/* Barre de répartition acompte / reste */}
-          <div>
-            <div className="flex justify-between text-xs font-bold text-slate-500 mb-2">
-              <span>{lang === 'fr' ? 'Payé à la réservation' : 'مدفوع عند الحجز'}</span>
-              <span>{lang === 'fr' ? 'Reste à payer' : 'المبلغ المتبقي'}</span>
-            </div>
-            <div className="h-3 w-full rounded-full bg-slate-200 overflow-hidden flex">
-              <div
-                className="bg-emerald-500 transition-all duration-300"
-                style={{ width: `${totalPrice > 0 ? Math.min(100, (advancePayment / totalPrice) * 100) : 0}%` }}
-              />
-            </div>
-            <div className="flex justify-between text-sm font-black mt-2">
-              <span className="text-emerald-700">{fmt(advancePayment)}</span>
-              <span className={remainingPayment > 0 ? 'text-amber-700' : 'text-slate-400'}>{fmt(remainingPayment)}</span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {/* Acompte : pré-rempli au total (le client règle tout), éditable */}
-            <div className="rounded-xl border-2 border-emerald-200 bg-emerald-50/60 p-4">
-              <label className="block font-bold text-emerald-900 mb-1">
-                💰 {lang === 'fr' ? 'Acompte à la Réservation' : 'الدفعة الأولى عند الحجز'}
-              </label>
-              <p className="text-xs text-emerald-700 mb-3">
-                {advanceInput === ''
-                  ? (lang === 'fr' ? 'Par défaut : le client règle la totalité.' : 'افتراضيًا: يدفع العميل المبلغ كاملًا.')
-                  : (lang === 'fr' ? 'Montant personnalisé.' : 'مبلغ مخصص.')}
-              </p>
-              <div className="flex items-center gap-2">
-                <div className="relative flex-1">
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    min="0"
-                    max={totalPrice}
-                    step={paymentCurrency === 'EUR' ? '0.01' : '1'}
-                    value={advanceInput === '' ? totalPrice : advanceInput}
-                    onChange={(e) => {
-                      const value = e.target.value.trim();
-                      if (value === '') { setAdvanceInput(''); return; }
-                      const n = parseFloat(value);
-                      if (!isNaN(n) && n >= 0) {
-                        setAdvanceInput(roundIn(Math.min(n, totalPrice), paymentCurrency));
-                      }
-                    }}
-                    className="w-full ps-3 pe-10 py-3 rounded-lg border-2 border-emerald-300 bg-white text-right text-lg font-black text-emerald-900 focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
-                  />
-                  <span className="absolute end-3 top-1/2 -translate-y-1/2 font-black text-emerald-700 pointer-events-none">
-                    {currencySymbol(paymentCurrency)}
+                <div className={`flex items-center justify-between rounded-xl px-3 py-2.5 ${remainingPayment > 0 ? 'bg-amber-50 ring-1 ring-amber-200' : 'bg-emerald-50 ring-1 ring-emerald-200'}`}>
+                  <span className={`text-xs font-bold ${remainingPayment > 0 ? 'text-amber-800' : 'text-emerald-800'}`}>
+                    {remainingPayment > 0 ? T6('Reste à payer', 'المبلغ المتبقي') : T6('✓ Réservation intégralement réglée', '✓ تم دفع الحجز بالكامل')}
                   </span>
+                  <span className={`text-lg font-black ${remainingPayment > 0 ? 'text-amber-900' : 'text-emerald-700'}`}>{fmt(remainingPayment)}</span>
                 </div>
-                {advanceInput !== '' && (
-                  <button
-                    type="button"
-                    onClick={() => setAdvanceInput('')}
-                    title={lang === 'fr' ? 'Remettre au total' : 'إعادة إلى المجموع'}
-                    className="px-3 py-3 rounded-lg bg-white border-2 border-emerald-300 text-emerald-800 font-black hover:bg-emerald-50 transition-colors"
-                  >
-                    ↺
-                  </button>
-                )}
+
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-bold text-slate-500">{T6('Notes de paiement', 'ملاحظات الدفع')}</span>
+                  <textarea
+                    value={paymentNotes}
+                    onChange={(e) => setPaymentNotes(e.target.value)}
+                    className={field}
+                    rows={3}
+                    placeholder={T6('Conditions spéciales de paiement...', 'شروط دفع خاصة...')}
+                  />
+                </label>
               </div>
             </div>
-
-            {/* Reste : toujours calculé */}
-            <div className="rounded-xl border-2 border-slate-200 bg-slate-50 p-4">
-              <label className="block font-bold text-slate-900 mb-1">
-                📊 {lang === 'fr' ? 'Reste à Payer' : 'المبلغ المتبقي'}
-              </label>
-              <p className="text-xs text-slate-500 mb-3">
-                {lang === 'fr' ? 'Calculé automatiquement : total − acompte.' : 'محسوب تلقائيًا: المجموع − الدفعة الأولى.'}
-              </p>
-              <div className="relative">
-                <input
-                  type="text"
-                  value={fmt(remainingPayment)}
-                  readOnly
-                  tabIndex={-1}
-                  className={`w-full px-3 py-3 rounded-lg border-2 border-slate-200 text-right text-lg font-black cursor-default ${
-                    remainingPayment > 0 ? 'bg-amber-50 text-amber-900' : 'bg-white text-slate-400'
-                  }`}
-                />
-              </div>
-              {remainingPayment === 0 && (
-                <p className="text-xs font-bold text-emerald-700 mt-2">
-                  ✓ {lang === 'fr' ? 'Réservation intégralement réglée.' : 'تم دفع الحجز بالكامل.'}
-                </p>
-              )}
-            </div>
-          </div>
-
-          <div>
-            <label className="block font-bold text-slate-900 mb-2">
-              📝 {lang === 'fr' ? 'Notes de Paiement' : 'ملاحظات الدفع'}
-            </label>
-            <textarea
-              value={paymentNotes}
-              onChange={(e) => setPaymentNotes(e.target.value)}
-              className="w-full p-3 border border-slate-200 rounded-lg focus:ring-2 focus:ring-slate-400 focus:border-transparent"
-              rows={3}
-              placeholder={lang === 'fr' ? 'Conditions spéciales de paiement...' : 'شروط دفع خاصة...'}
-            />
           </div>
         </div>
       </div>

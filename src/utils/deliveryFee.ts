@@ -3,29 +3,30 @@
  *
  * QUI PAIE — selon le LIEU de livraison :
  *
- *  1. Aéroport d'ALGER (Houari Boumediene) — le SEUL où la durée compte :
- *       - location de MOINS de 10 jours  → frais à la charge du CLIENT, ajoutés
- *         au total de la réservation ;
- *       - location de 10 jours ou PLUS   → frais à la charge du PROPRIÉTAIRE.
- *  2. TOUS LES AUTRES AÉROPORTS :
- *       - frais TOUJOURS à la charge du CLIENT, quelle que soit la durée de la
- *         location.
+ *  1. AÉROPORT D'ALGER (Houari Boumediene) — le SEUL lieu où la durée compte :
+ *       - location de MOINS de 10 jours  → frais à la charge du CLIENT : ils
+ *         s'AJOUTENT au total de la réservation (facture + contrat) ;
+ *       - location de 10 jours ou PLUS   → frais à la charge du PROPRIÉTAIRE du
+ *         véhicule : ils ne sont PAS ajoutés au total payé par le client, et
+ *         ils sont DÉDUITS de la part du propriétaire dans « Bénéfices par
+ *         véhicule ».
+ *         Exemple : 11 jours, total 11 000 DA, livraison 3 000 DA, propriétaire
+ *         à 50 % → le client paie 11 000 DA ; part propriétaire 5 500 DA −
+ *         3 000 DA de livraison = 2 500 DA ; l'agence garde 5 500 + 3 000 DA.
+ *  2. TOUTES LES AUTRES AGENCES (y compris les agences d'Alger hors aéroport)
+ *     ET TOUS LES AUTRES AÉROPORTS :
+ *       - frais TOUJOURS à la charge du CLIENT, ajoutés au total, quelle que
+ *         soit la durée de la location.
  *
  * La règle vaut pour TOUS les frais de livraison de la réservation : option
- * « livraison aéroport » comme frais d'agence aller / retour.
+ * « livraison » comme frais d'agence aller / retour.
  *
- * LE LIEU N'EST PAS SAISI À PART : il est déduit du LIEU DE DÉPART de la
- * réservation (agence / aéroport de départ choisi à l'étape 1). Départ de
- * l'aéroport d'Alger ou d'un point d'Alger → règle des 10 jours ; départ de
- * n'importe où ailleurs (Batna, Oran, Constantine…) → frais facturés au client.
+ * LE LIEU EST DÉDUIT DU LIEU DE DÉPART de la réservation (agence / aéroport de
+ * départ choisi à l'étape 1), avec reprise en main possible par l'agent.
  *
- * QUI ENCAISSE — toujours CAR SALAM : quel que soit le lieu de livraison ou la
- * durée, les frais de livraison ET de restitution lui sont conservés
- * INTÉGRALEMENT. Ils n'entrent donc jamais dans la base de commission d'un
+ * QUI ENCAISSE — toujours CAR SALAM : les frais ne sont jamais reversés au
+ * propriétaire ; ils n'entrent donc jamais dans la base de commission d'un
  * véhicule en conciergerie (cf. `utils/consignmentMath`).
- *
- * « À la charge du propriétaire » signifie : non facturés au client, déduits du
- * reversement au propriétaire.
  */
 export const DELIVERY_OWNER_THRESHOLD_DAYS = 10;
 
@@ -33,26 +34,27 @@ export const DELIVERY_OWNER_THRESHOLD_DAYS = 10;
 export const DELIVERY_DEFAULT_FEE_DZD = 300;
 
 /**
- * Montant par défaut de l'option « Livraison à l'aéroport » (DA), ajustable sur
- * chaque réservation.
- *
- * Aéroport d'ALGER : facturée au client en dessous de 10 jours, à la charge du
- * propriétaire à partir de 10 jours. TOUT AUTRE AÉROPORT : toujours facturée au
- * client. Dans tous les cas, le montant reste acquis à CAR SALAM.
+ * Montant par défaut des frais de livraison (DA), ajustable sur chaque
+ * réservation. Aéroport d'Alger : client sous 10 jours, propriétaire à partir
+ * de 10 jours. Partout ailleurs : client. Toujours acquis à CAR SALAM.
  */
 export const AIRPORT_DELIVERY_FEE_DZD = 3000;
 
 export type DeliveryFeePayer = 'client' | 'owner';
 
-// ─── Aéroports de livraison ─────────────────────────────────────────────────
+// ─── Lieux de livraison ─────────────────────────────────────────────────────
 // Le lieu choisi décide du payeur : seul l'aéroport d'Alger suit la règle des
-// 10 jours ; partout ailleurs, c'est le propriétaire du véhicule qui paie.
+// 10 jours ; partout ailleurs (autres aéroports, toutes les agences), c'est le
+// client qui paie.
 
 /** Identifiant de l'aéroport d'Alger — le seul à suivre la règle de durée. */
 export const ALGER_AIRPORT_ID = 'alger';
 
-/** Identifiant générique de tout lieu de livraison hors Alger. */
+/** Identifiant générique de tout autre aéroport. */
 export const OTHER_AIRPORT_ID = 'other';
+
+/** Identifiant d'une agence (hors aéroport), à Alger comme ailleurs. */
+export const AGENCY_PLACE_ID = 'agency';
 
 export interface AirportOption {
   id: string;
@@ -60,9 +62,10 @@ export interface AirportOption {
   ar: string;
 }
 
-/** Aéroports proposés à la livraison (Alger en premier). */
+/** Lieux proposés à la livraison (aéroport d'Alger en premier). */
 export const DELIVERY_AIRPORTS: AirportOption[] = [
-  { id: ALGER_AIRPORT_ID, fr: 'Alger — Houari Boumediene', ar: 'الجزائر — هواري بومدين' },
+  { id: ALGER_AIRPORT_ID, fr: "Aéroport d'Alger — Houari Boumediene", ar: 'مطار الجزائر — هواري بومدين' },
+  { id: AGENCY_PLACE_ID,  fr: 'Agence (hors aéroport)',   ar: 'وكالة (خارج المطار)' },
   { id: 'oran',           fr: 'Oran — Ahmed Ben Bella',    ar: 'وهران — أحمد بن بلة' },
   { id: 'constantine',    fr: 'Constantine — Mohamed Boudiaf', ar: 'قسنطينة — محمد بوضياف' },
   { id: 'annaba',         fr: 'Annaba — Rabah Bitat',      ar: 'عنابة — رابح بيطاط' },
@@ -75,17 +78,21 @@ export const DELIVERY_AIRPORTS: AirportOption[] = [
   { id: 'hassi_messaoud', fr: 'Hassi Messaoud — Krim Belkacem', ar: 'حاسي مسعود — كريم بلقاسم' },
   { id: 'ghardaia',       fr: 'Ghardaïa — Noumérat',       ar: 'غرداية — نوميرات' },
   { id: 'tamanrasset',    fr: 'Tamanrasset — Aguenar',     ar: 'تمنراست — أڨنار' },
-  { id: OTHER_AIRPORT_ID, fr: 'Hors Alger (autre aéroport)', ar: 'خارج الجزائر (مطار آخر)' },
+  { id: OTHER_AIRPORT_ID, fr: 'Autre aéroport',            ar: 'مطار آخر' },
 ];
 
-/** Libellé d'un aéroport dans la langue de l'interface. */
+/** Libellé d'un lieu de livraison dans la langue de l'interface. */
 export const airportLabel = (airportId: string | null | undefined, lang: string = 'fr'): string => {
   const found = DELIVERY_AIRPORTS.find(a => a.id === airportId);
   if (!found) return lang === 'ar' ? 'مطار' : 'Aéroport';
   return lang === 'ar' ? found.ar : found.fr;
 };
 
-/** Houari Boumediene (Alger) : le seul aéroport où la durée décide du payeur. */
+/**
+ * Houari Boumediene (Alger) : le seul aéroport où la durée décide du payeur.
+ * Aucun lieu mémorisé ⇒ Alger : réservations antérieures, où l'option ne
+ * visait que l'aéroport d'Alger.
+ */
 export const isAlgerAirport = (airportId: string | null | undefined): boolean =>
   (airportId || ALGER_AIRPORT_ID) === ALGER_AIRPORT_ID;
 
@@ -93,13 +100,15 @@ export const isAlgerAirport = (airportId: string | null | undefined): boolean =>
  * Lieu de livraison, du point de vue de la règle de facturation.
  *  - `alger_airport` : aéroport d'Alger → règle des 10 jours ;
  *  - `other_airport` : tout autre aéroport → client, toujours ;
- *  - `agency`        : livraison sans aéroport retenu → règle des 10 jours.
+ *  - `agency`        : agence hors aéroport (Alger compris) → client, toujours.
  */
 export type DeliveryDestination = 'alger_airport' | 'other_airport' | 'agency';
 
-/** Lieu correspondant à un aéroport choisi (aucun ⇒ Alger, l'option historique). */
+/** Lieu correspondant à un identifiant mémorisé (aucun ⇒ aéroport d'Alger). */
 export const airportDestination = (airportId: string | null | undefined): DeliveryDestination =>
-  isAlgerAirport(airportId) ? 'alger_airport' : 'other_airport';
+  isAlgerAirport(airportId)
+    ? 'alger_airport'
+    : airportId === AGENCY_PLACE_ID ? 'agency' : 'other_airport';
 
 /**
  * Texte comparable : sans accents latins ni signes arabes (hamza, voyelles),
@@ -111,13 +120,30 @@ const normalizePlace = (value: unknown): string =>
     .replace(/[\u0300-\u036f\u064b-\u0655\u0670]/g, '')
     .toLowerCase();
 
-/**
- * Le lieu désigné est-il Alger (aéroport Houari Boumediene, ou tout point
- * d'Alger) ? Testé sur le nom, la ville et l'adresse de l'agence de départ.
- */
+const ALGER_RE = /alger|algiers|dar el beida|dar-el-beida|الجزاير|الجزائر/;
+const AIRPORT_RE = /aeroport|airport|aerogare|terminal|مطار/;
+const HOUARI_RE = /houari|boumedien|هواري|بومدين/;
+
+/** Le lieu désigné se trouve-t-il à Alger (aéroport ou ville) ? */
 export const isAlgerPlace = (...parts: unknown[]): boolean => {
   const text = parts.map(normalizePlace).join(' ');
-  return /alger|algiers|houari|boumedien|dar el beida|dar-el-beida|الجزاير|الجزائر|هواري|بومدين/.test(text);
+  return ALGER_RE.test(text) || HOUARI_RE.test(text);
+};
+
+/** Le lieu désigné est-il un aéroport (Alger ou ailleurs) ? */
+export const isAirportPlace = (...parts: unknown[]): boolean => {
+  const text = parts.map(normalizePlace).join(' ');
+  return AIRPORT_RE.test(text) || HOUARI_RE.test(text);
+};
+
+/**
+ * Le lieu désigné est-il l'AÉROPORT d'Alger (Houari Boumediene) ? Une agence
+ * d'Alger hors aéroport (centre-ville…) ne l'est pas : ses frais sont facturés
+ * au client comme pour toute autre agence.
+ */
+export const isAlgerAirportPlace = (...parts: unknown[]): boolean => {
+  const text = parts.map(normalizePlace).join(' ');
+  return HOUARI_RE.test(text) || (AIRPORT_RE.test(text) && ALGER_RE.test(text));
 };
 
 /** Agence / aéroport tel qu'il arrive de la base : seuls ces champs comptent. */
@@ -128,15 +154,18 @@ export interface DeliveryPlace {
 }
 
 /**
- * Lieu de livraison DÉDUIT du lieu de départ de la réservation.
- *
- * C'est la seule source : l'agent ne choisit pas la destination à part, il
- * choisit l'agence (ou l'aéroport) de départ à l'étape 1 et les frais suivent.
- * Sans agence identifiable, on retombe sur Alger — le comportement historique.
+ * Lieu de livraison DÉDUIT du lieu de départ de la réservation :
+ *  - aéroport d'Alger            → `alger` (règle des 10 jours) ;
+ *  - autre aéroport              → `other` (client) ;
+ *  - toute agence hors aéroport  → `agency` (client).
+ * Sans agence identifiable, on retombe sur l'aéroport d'Alger — le
+ * comportement historique de l'option.
  */
 export const airportIdForPlace = (place: DeliveryPlace | null | undefined): string => {
   if (!place) return ALGER_AIRPORT_ID;
-  return isAlgerPlace(place.name, place.city, place.address) ? ALGER_AIRPORT_ID : OTHER_AIRPORT_ID;
+  if (isAlgerAirportPlace(place.name, place.city, place.address)) return ALGER_AIRPORT_ID;
+  if (isAirportPlace(place.name, place.city, place.address)) return OTHER_AIRPORT_ID;
+  return AGENCY_PLACE_ID;
 };
 
 /** Lieu de livraison déduit d'une agence de départ. */
@@ -146,16 +175,16 @@ export const destinationForPlace = (place: DeliveryPlace | null | undefined): De
 /**
  * Payeur des frais pour un lieu de livraison donné.
  *
- * Hors aéroport d'Alger, les frais sont TOUJOURS facturés au client ; à
- * l'aéroport d'Alger, la durée décide (< 10 jours : client ; au-delà :
- * propriétaire du véhicule).
+ * Seul l'aéroport d'Alger dépend de la durée (< 10 jours : client ; au-delà :
+ * propriétaire du véhicule). Partout ailleurs, les frais sont TOUJOURS
+ * facturés au client.
  */
 export const getDestinationFeePayer = (
   destination: DeliveryDestination,
   totalDays: number,
   thresholdDays: number = DELIVERY_OWNER_THRESHOLD_DAYS,
 ): DeliveryFeePayer =>
-  destination === 'other_airport' ? 'client' : getDeliveryFeePayer(totalDays, thresholdDays);
+  destination === 'alger_airport' ? getDeliveryFeePayer(totalDays, thresholdDays) : 'client';
 
 /** Normalise un seuil de jours (valeur positive), en retombant sur le défaut. */
 export const resolveDeliveryThreshold = (thresholdDays?: number): number => {
@@ -233,9 +262,8 @@ export const splitDeliveryFees = (
   const resolvedAirport = airportId || ALGER_AIRPORT_ID;
   const destination = airportDestination(resolvedAirport);
   const vehicleFeePayer = getDestinationFeePayer(destination, totalDays, thresholdDays);
-  // Les frais d'agence (aller / retour) suivent le MÊME lieu de livraison : une
-  // livraison hors aéroport d'Alger est facturée au client, quelle que soit la
-  // durée, qu'elle passe par l'option aéroport ou par les frais d'agence.
+  // Les frais d'agence (aller / retour) suivent le MÊME lieu de livraison : hors
+  // aéroport d'Alger, ils sont facturés au client quelle que soit la durée.
   const agencyFeesPayer = getDestinationFeePayer(destination, totalDays, thresholdDays);
 
   const clientPaid = (vehicleFeePayer === 'client' ? v : 0) + (agencyFeesPayer === 'client' ? a : 0);

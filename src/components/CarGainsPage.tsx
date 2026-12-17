@@ -8,7 +8,6 @@ import {
 } from 'lucide-react';
 import { PageHeader, Badge, LoadingState } from './ui';
 import { Language, Car, ReservationDetails, VehicleExpense } from '../types';
-import { isLongDuration, LONG_DURATION_FEE_DZD, LONG_DURATION_THRESHOLD_DAYS } from '../utils/longDurationFee';
 import { DatabaseService } from '../services/DatabaseService';
 import { ReservationsService } from '../services/ReservationsService';
 import { getVehicleExpenses } from '../services/expenseService';
@@ -19,7 +18,7 @@ import {
 } from '../utils/gainsMath';
 import { normalizeCommissionType, reservationDeliveryFees } from '../utils/consignmentMath';
 import { getReservationPlaceLabel } from '../utils/agencyDelivery';
-import { airportLabel } from '../utils/deliveryFee';
+import { airportLabel, DELIVERY_OWNER_THRESHOLD_DAYS } from '../utils/deliveryFee';
 import { expenseTypeLabel, expenseDetailFields, summarizeExpensesByType } from '../utils/expenseDetails';
 import { PctChip, SplitBar, SplitLegend, CalcRow } from './gains/GainsUI';
 import { BenefitCard, BenefitDrawer } from './gains/BenefitCards';
@@ -101,12 +100,6 @@ export const CarGainsPage: React.FC<CarGainsPageProps> = ({ lang }) => {
   /** Affiche le détail complet de chaque dépense (kilométrage, filtres, note…). */
   const [showExpenseDetails, setShowExpenseDetails] = useState(false);
 
-  // Frais supplémentaires « longue durée » à la charge du PROPRIÉTAIRE : pour
-  // chaque location d'un véhicule en conciergerie qui atteint le seuil (≥ 10 j),
-  // l'agence lui refacture un forfait (3 000 DA par défaut). Réglé au moment du
-  // calcul du rapport — activable/désactivable et modifiable par location. La clé
-  // est l'id de la réservation.
-  const [longFees, setLongFees] = useState<Record<string, { active: boolean; amount: number }>>({});
 
   // Chargement AVEC les propriétaires : sans le barème, aucune commission de
   // conciergerie ne peut être calculée (page réservée à l'admin).
@@ -196,25 +189,6 @@ export const CarGainsPage: React.FC<CarGainsPageProps> = ({ lang }) => {
         .filter(e => e.carId === selectedCarId && inRange(e.date, startDate, endDate))
         .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
-      // Pré-remplissage des frais « longue durée » du propriétaire : uniquement
-      // pour un véhicule en conciergerie, une entrée active par location non
-      // annulée qui atteint le seuil. Le montant proposé est celui des frais de
-      // livraison / restitution réellement pris en charge par le propriétaire
-      // pour cette location (règle CAR SALAM : à partir de 10 jours, les frais
-      // sont à sa charge) ; à défaut, le forfait par défaut de 3 000 DA.
-      const car = cars.find(c => c.id === selectedCarId);
-      const isConsignmentCar = car?.ownershipType === 'consignment' && !!car?.ownerInfo;
-      const nextLongFees: Record<string, { active: boolean; amount: number }> = {};
-      if (isConsignmentCar) {
-        carRes
-          .filter(r => r.status !== 'cancelled' && isLongDuration(Number(r.totalDays) || 0))
-          .forEach(r => {
-            if (!r.id) return;
-            const ownerFees = reservationDeliveryFees(r).ownerPaid;
-            nextLongFees[r.id] = { active: true, amount: ownerFees > 0 ? ownerFees : LONG_DURATION_FEE_DZD };
-          });
-      }
-      setLongFees(nextLongFees);
 
       setReservations(carRes);
       setExpenses(carExp);
@@ -244,34 +218,26 @@ export const CarGainsPage: React.FC<CarGainsPageProps> = ({ lang }) => {
   );
   const occupancy = Math.min(100, pct(g.daysRented, periodDays));
 
-  // ── Frais « longue durée » à la charge du propriétaire (conciergerie) ──────
-  // Locations non annulées de la période qui atteignent le seuil : ce sont
-  // elles qui déclenchent l'alerte et le supplément refacturé au propriétaire.
-  const longEligibleRes = useMemo(
-    () => (consignment
-      ? reservations.filter(r => r.status !== 'cancelled' && isLongDuration(Number(r.totalDays) || 0))
+  // ── Livraison à l'aéroport d'Alger à la charge du propriétaire ─────────────
+  // Locations de 10 jours ou plus livrées à l'aéroport d'Alger : les frais de
+  // livraison ne sont pas payés par le client, ils sont déduits de la part du
+  // propriétaire (et reviennent à CAR SALAM).
+  const ownerDeliveryRes = useMemo(
+    () => (consignment && owner
+      ? reservations
+          .filter(r => r.status !== 'cancelled' && reservationDeliveryFees(r).ownerPaid > 0)
+          .map(r => ({ res: r, df: reservationDeliveryFees(r), cb: commissionBreakdown(r, owner) }))
       : []),
-    [consignment, reservations],
-  );
-  /** Total des suppléments longue durée actifs — encaissé par l'agence auprès du propriétaire. */
-  const ownerLongDurationTotal = useMemo(
-    () => longEligibleRes.reduce((s, r) => {
-      const f = r.id ? longFees[r.id] : undefined;
-      return s + (f && f.active ? Math.max(0, Number(f.amount) || 0) : 0);
-    }, 0),
-    [longEligibleRes, longFees],
+    [consignment, owner, reservations],
   );
 
   /** Les trois chiffres du haut : gains, dépenses, bénéfice. */
   const gainsValue = g.agencyRevenuePeriod;
 
   // Conciergerie : part agence et part propriétaire calculées INDÉPENDAMMENT.
-  // La part agence (commission + livraison + frais longue durée) n'est jamais
-  // touchée par les dépenses ; celles-ci sont déduites de la part propriétaire.
-  const split = useMemo(
-    () => computeConsignmentSplit(g, ownerLongDurationTotal),
-    [g, ownerLongDurationTotal],
-  );
+  // La part agence (commission + frais de livraison) n'est jamais touchée par
+  // les dépenses ; celles-ci sont déduites de la part propriétaire.
+  const split = useMemo(() => computeConsignmentSplit(g), [g]);
 
   // Véhicule de l'agence : bénéfice = encaissé − dépenses.
   // Conciergerie : le « bénéfice » de l'agence est sa part, intacte.
@@ -283,14 +249,6 @@ export const CarGainsPage: React.FC<CarGainsPageProps> = ({ lang }) => {
     const agency = await DatabaseService.getAgencyBranding();
     return generateVehicleBenefitReportHTML({
       car: selectedCar, gains: g, reservations, expenses, startDate, endDate, agency, lang,
-      ownerLongDurationTotal,
-      ownerLongDurationItems: longEligibleRes
-        .filter(r => r.id && longFees[r.id]?.active)
-        .map(r => ({
-          name: `${r.client?.firstName || ''} ${r.client?.lastName || ''}`.trim() || '—',
-          totalDays: Number(r.totalDays) || 0,
-          amount: Math.max(0, Number(longFees[r.id!]?.amount) || 0),
-        })),
     });
   };
 
@@ -577,7 +535,7 @@ export const CarGainsPage: React.FC<CarGainsPageProps> = ({ lang }) => {
                   ? `${fmtPct(split.agencyShare)} ${T('du CA · sans dépenses', 'من رقم الأعمال · دون مصاريف', lang)}`
                   : `${g.rentals} ${T('location(s)', 'إيجار', lang)} · ${g.daysRented} ${T('jours loués', 'يوم كراء', lang)}`}
                 formula={split
-                  ? [split.commission, split.clientDelivery, split.ownerDelivery, split.longFee].filter(v => v > 0).map(fmt).join(' + ') || '0'
+                  ? [split.commission, split.clientDelivery, split.ownerDelivery].filter(v => v > 0).map(fmt).join(' + ') || '0'
                   : undefined}
                 detailLabel={T('Voir le détail', 'عرض التفاصيل', lang)}
                 onOpen={() => setDrawer('gains')}
@@ -606,7 +564,7 @@ export const CarGainsPage: React.FC<CarGainsPageProps> = ({ lang }) => {
                   ? `${fmtPct(split.ownerNetShare)} ${T('du CA · après dépenses', 'من رقم الأعمال · بعد المصاريف', lang)}`
                   : `${T('marge', 'الهامش', lang)} ${fmtPct(marginValue)}`}
                 formula={split
-                  ? `${fmt(split.ownerGross)}${split.longFee > 0 ? ` − ${fmt(split.longFee)}` : ''} − ${fmt(split.expenses)}`
+                  ? `${fmt(split.ownerGross)}${split.ownerDelivery > 0 ? ` − ${fmt(split.ownerDelivery)}` : ''} − ${fmt(split.expenses)}`
                   : `${fmt(gainsValue)} − ${fmt(g.expenses)}`}
                 detailLabel={T('Voir le calcul', 'عرض الحساب', lang)}
                 onOpen={() => setDrawer('net')}
@@ -765,12 +723,13 @@ export const CarGainsPage: React.FC<CarGainsPageProps> = ({ lang }) => {
                       share={split ? pct(split.ownerGross, consignment.grossAll) : ownerSharePeriod}
                       tone="slate"
                     />
-                    {split && split.longFee > 0 && (
+                    {split && split.ownerDelivery > 0 && (
                       <CalcRow
                         sign="−"
-                        label={T('Frais longue durée (refacturés au propriétaire)', 'رسوم المدة الطويلة (على المالك)', lang)}
-                        amount={split.longFee}
-                        share={pct(split.longFee, split.gross)}
+                        label={T("Frais de livraison — aéroport d'Alger (à la charge du propriétaire)", 'رسوم التوصيل — مطار الجزائر (على عاتق المالك)', lang)}
+                        formula={`${ownerDeliveryRes.length} ${T('location(s) ≥', 'إيجار ≥', lang)} ${DELIVERY_OWNER_THRESHOLD_DAYS} ${T('j · 100 % CAR SALAM', 'ي · 100٪ CAR SALAM', lang)}`}
+                        amount={split.ownerDelivery}
+                        share={pct(split.ownerDelivery, split.gross)}
                         tone="amber"
                       />
                     )}
@@ -806,15 +765,15 @@ export const CarGainsPage: React.FC<CarGainsPageProps> = ({ lang }) => {
                           {fmt(split.agencyPart)} <span className="text-[10px] text-teal-500">DA</span>
                         </p>
                         <p className="mt-0.5 font-mono text-[11px] tabular-nums text-teal-700/70" dir="ltr">
-                          {[split.commission, split.clientDelivery, split.ownerDelivery, split.longFee].filter(v => v > 0).map(fmt).join(' + ') || '0'}
+                          {[split.commission, split.clientDelivery, split.ownerDelivery].filter(v => v > 0).map(fmt).join(' + ') || '0'}
                         </p>
                         <p className="mt-1 text-[11px] font-semibold text-teal-700/80">
                           {[
                             T('Commission', 'العمولة', lang),
                             ...(split.clientDelivery > 0
                               ? [T('frais de livraison (100 % CAR SALAM)', 'رسوم التوصيل (100٪ CAR SALAM)', lang)] : []),
-                            ...(split.longFee > 0
-                              ? [T('forfait longue durée', 'رسوم المدة الطويلة', lang)] : []),
+                            ...(split.ownerDelivery > 0
+                              ? [T("livraison aéroport d'Alger déduite du propriétaire", 'توصيل مطار الجزائر المخصوم من المالك', lang)] : []),
                           ].join(' + ')}
                           {' — '}
                           {T('aucune dépense déduite.', 'دون خصم أي مصاريف.', lang)}
@@ -828,10 +787,10 @@ export const CarGainsPage: React.FC<CarGainsPageProps> = ({ lang }) => {
                           {fmt(split.ownerNet)} <span className="text-[10px] text-slate-400">DA</span>
                         </p>
                         <p className="mt-0.5 font-mono text-[11px] tabular-nums text-slate-500" dir="ltr">
-                          {fmt(split.ownerGross)}{split.longFee > 0 ? ` − ${fmt(split.longFee)}` : ''} − {fmt(split.expenses)}
+                          {fmt(split.ownerGross)}{split.ownerDelivery > 0 ? ` − ${fmt(split.ownerDelivery)}` : ''} − {fmt(split.expenses)}
                         </p>
                         <p className="mt-1 text-[11px] font-semibold text-slate-500">
-                          {T('Part brute (CA − commission − frais de livraison) − frais longue durée − dépenses du véhicule.', 'الحصة الإجمالية (رقم الأعمال − العمولة − رسوم التوصيل) − رسوم المدة الطويلة − مصاريف المركبة.', lang)}
+                          {T("Part brute (CA − commission − livraison payée par le client) − livraison aéroport d'Alger à sa charge − dépenses du véhicule.", 'الحصة الإجمالية (رقم الأعمال − العمولة − التوصيل المدفوع من العميل) − توصيل مطار الجزائر على عاتقه − مصاريف المركبة.', lang)}
                         </p>
                       </div>
                     </div>
@@ -849,7 +808,7 @@ export const CarGainsPage: React.FC<CarGainsPageProps> = ({ lang }) => {
                     <SplitBar
                       segments={split ? [
                         { value: split.agencyPart, label: T('Agence', 'الوكالة', lang), cls: 'bg-teal-500' },
-                        { value: Math.min(split.expenses, Math.max(0, split.ownerGross - split.longFee)), label: T('Dépenses', 'المصاريف', lang), cls: 'bg-rose-400' },
+                        { value: Math.min(split.expenses, Math.max(0, split.ownerAfterDelivery)), label: T('Dépenses', 'المصاريف', lang), cls: 'bg-rose-400' },
                         { value: Math.max(0, split.ownerNet), label: T('Propriétaire (net)', 'المالك (صافي)', lang), cls: 'bg-slate-400' },
                       ] : [
                         { value: consignment.commissionTotal, label: T('Commission', 'العمولة', lang), cls: 'bg-teal-500' },
@@ -973,20 +932,17 @@ export const CarGainsPage: React.FC<CarGainsPageProps> = ({ lang }) => {
                                 {fmtD(res.step1?.departureDate)} → {fmtD(res.step1?.returnDate)}
                               </span>
                               <span className="font-semibold text-slate-600">({res.totalDays}j)</span>
-                              {consignment && res.status !== 'cancelled' && isLongDuration(Number(res.totalDays) || 0) && (() => {
-                                const f = res.id ? longFees[res.id] : undefined;
-                                const on = !!f?.active;
-                                return (
-                                  <span className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold ring-1 ${
-                                    on
-                                      ? 'bg-violet-50 text-violet-700 ring-violet-200'
-                                      : 'bg-slate-100 text-slate-400 ring-slate-200 line-through'
-                                  }`}>
-                                    <AlertTriangle size={10} />
-                                    {on ? `+${fmt(Number(f?.amount) || 0)} ${T('propr.', 'مالك', lang)}` : T('suppl. désactivé', 'رسم معطّل', lang)}
-                                  </span>
-                                );
-                              })()}
+                              {cb && cb.ownerDelivery > 0 && (
+                                <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold ring-1 bg-violet-50 text-violet-700 ring-violet-200">
+                                  <AlertTriangle size={10} />
+                                  {T('Aéroport Alger', 'مطار الجزائر', lang)} · −{fmt(cb.ownerDelivery)} {T('propr.', 'مالك', lang)}
+                                </span>
+                              )}
+                              {cb && cb.clientDelivery > 0 && (
+                                <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold ring-1 bg-sky-50 text-sky-700 ring-sky-200">
+                                  🚚 {fmt(cb.clientDelivery)} {T('client', 'العميل', lang)}
+                                </span>
+                              )}
                             </p>
                           </div>
 
@@ -1084,52 +1040,6 @@ export const CarGainsPage: React.FC<CarGainsPageProps> = ({ lang }) => {
                                   );
                                 })()}
 
-                                {/* Frais longue durée à la charge du propriétaire (≥ seuil). */}
-                                {consignment && res.status !== 'cancelled' && isLongDuration(Number(res.totalDays) || 0) && res.id && (() => {
-                                  const f = longFees[res.id!] || { active: true, amount: LONG_DURATION_FEE_DZD };
-                                  const setF = (patch: Partial<{ active: boolean; amount: number }>) =>
-                                    setLongFees(prev => ({ ...prev, [res.id!]: { ...(prev[res.id!] || { active: true, amount: LONG_DURATION_FEE_DZD }), ...patch } }));
-                                  return (
-                                    <div className={`rounded-2xl border px-4 py-3 ${f.active ? 'bg-violet-50 border-violet-200' : 'bg-slate-50 border-slate-200'}`}>
-                                      <div className="flex flex-wrap items-center justify-between gap-3">
-                                        <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-violet-800">
-                                          <AlertTriangle size={13} />
-                                          {T(`Frais longue durée (≥ ${LONG_DURATION_THRESHOLD_DAYS} j) — à la charge du propriétaire`, `رسوم المدة الطويلة (≥ ${LONG_DURATION_THRESHOLD_DAYS} يوم) — على عاتق المالك`, lang)}
-                                        </p>
-                                        <label className="flex cursor-pointer select-none items-center gap-2">
-                                          <input
-                                            type="checkbox"
-                                            checked={f.active}
-                                            onChange={e => setF({ active: e.target.checked })}
-                                            className="h-4 w-4 accent-violet-600"
-                                          />
-                                          <span className={`text-[11px] font-bold ${f.active ? 'text-violet-800' : 'text-slate-400'}`}>
-                                            {f.active ? T('Activé', 'مفعّل', lang) : T('Désactivé', 'معطّل', lang)}
-                                          </span>
-                                        </label>
-                                      </div>
-                                      {f.active && (
-                                        <div className="mt-2.5 flex items-center gap-2">
-                                          <span className="text-[11px] font-semibold text-slate-500">
-                                            {T('Montant refacturé', 'المبلغ المفوتر', lang)} :
-                                          </span>
-                                          <div className="relative w-40">
-                                            <input
-                                              type="number"
-                                              min={0}
-                                              step={500}
-                                              dir="ltr"
-                                              value={f.amount}
-                                              onChange={e => setF({ amount: Math.max(0, Number(e.target.value) || 0) })}
-                                              className="w-full rounded-lg border border-violet-300 bg-white p-2 pe-10 text-sm font-bold outline-none focus:ring-2 focus:ring-violet-400"
-                                            />
-                                            <span className="absolute end-3 top-1/2 -translate-y-1/2 text-xs font-black text-violet-700">DA</span>
-                                          </div>
-                                        </div>
-                                      )}
-                                    </div>
-                                  );
-                                })()}
 
                                 {/* Le calcul de commission, location par location. */}
                                 {cb && owner && (
@@ -1196,11 +1106,18 @@ export const CarGainsPage: React.FC<CarGainsPageProps> = ({ lang }) => {
                                           tone="emerald"
                                         />
                                       )}
+                                      <CalcRow
+                                        sign="="
+                                        label={T('Part propriétaire (avant livraison)', 'حصة المالك (قبل التوصيل)', lang)}
+                                        amount={cb.ownerBeforeDelivery}
+                                        share={pct(cb.ownerBeforeDelivery, cb.base)}
+                                        tone="slate"
+                                      />
                                       {cb.ownerDelivery > 0 && (
                                         <CalcRow
                                           sign="−"
-                                          label={T('Livraison (propriétaire)', 'التوصيل (المالك)', lang)}
-                                          formula={`${res.totalDays} ${T('jours ≥', 'أيام ≥', lang)} ${owner.deliveryThresholdDays ?? 10}`}
+                                          label={T("Frais de livraison — aéroport d'Alger (propriétaire)", 'رسوم التوصيل — مطار الجزائر (المالك)', lang)}
+                                          formula={`${res.totalDays} ${T('jours ≥', 'أيام ≥', lang)} ${DELIVERY_OWNER_THRESHOLD_DAYS} · ${T('non payé par le client → CAR SALAM', 'لا يدفعه العميل ← CAR SALAM', lang)}`}
                                           amount={cb.ownerDelivery}
                                           share={pct(cb.ownerDelivery, cb.base)}
                                           tone="amber"
@@ -1208,10 +1125,10 @@ export const CarGainsPage: React.FC<CarGainsPageProps> = ({ lang }) => {
                                       )}
                                       <CalcRow
                                         sign="="
-                                        label={T('Part propriétaire', 'حصة المالك', lang)}
+                                        label={T('Net propriétaire pour cette location', 'صافي المالك لهذا الإيجار', lang)}
                                         amount={cb.ownerPart}
                                         share={pct(cb.ownerPart, cb.base)}
-                                        tone="slate"
+                                        tone={cb.ownerPart >= 0 ? 'slate' : 'rose'}
                                         strong
                                       />
                                     </div>
@@ -1220,7 +1137,7 @@ export const CarGainsPage: React.FC<CarGainsPageProps> = ({ lang }) => {
                                       <SplitBar
                                         segments={[
                                           { value: cb.agencyPart, label: T('Agence', 'الوكالة', lang), cls: 'bg-teal-500' },
-                                          { value: cb.ownerPart, label: T('Propriétaire', 'المالك', lang), cls: 'bg-slate-400' },
+                                          { value: Math.max(0, cb.ownerPart), label: T('Propriétaire', 'المالك', lang), cls: 'bg-slate-400' },
                                         ]}
                                       />
                                     </div>
@@ -1386,89 +1303,84 @@ export const CarGainsPage: React.FC<CarGainsPageProps> = ({ lang }) => {
               </motion.div>
             )}
 
-            {/* ── Frais supplémentaires longue durée (propriétaire) ── */}
-            {consignment && longEligibleRes.length > 0 && (
+            {/* ── Livraison aéroport d'Alger à la charge du propriétaire ── */}
+            {consignment && ownerDeliveryRes.length > 0 && (
               <motion.div
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-violet-200"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-violet-100 bg-violet-50 px-5 py-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-violet-100 bg-gradient-to-r from-violet-50 to-indigo-50 px-5 py-3.5">
                   <h3 className="flex items-center gap-2 text-sm font-black uppercase tracking-wide text-violet-800">
                     <AlertTriangle size={16} />
-                    {T('Frais supplémentaires longue durée', 'رسوم إضافية للمدة الطويلة', lang)}
+                    {T("Livraison aéroport d'Alger — déduite du propriétaire", 'توصيل مطار الجزائر — مخصوم من المالك', lang)}
                     <span className="rounded-md bg-white px-1.5 py-0.5 text-[11px] font-bold text-violet-600 ring-1 ring-violet-200">
-                      {longEligibleRes.length}
+                      {ownerDeliveryRes.length}
                     </span>
                   </h3>
                   <span className="text-sm font-bold tabular-nums text-violet-700">
-                    +{fmt(ownerLongDurationTotal)} <span className="text-[10px] text-violet-400">DA</span>
+                    −{fmt(split?.ownerDelivery ?? 0)} <span className="text-[10px] text-violet-400">DA</span>
                   </span>
                 </div>
 
                 <div className="border-b border-violet-100 bg-violet-50/40 px-5 py-2.5">
                   <p className="text-[11px] font-semibold text-violet-700/90">
                     ⚠️ {T(
-                      `Ces location(s) atteignent ${LONG_DURATION_THRESHOLD_DAYS} jours ou plus : l'agence refacture un forfait (${fmt(LONG_DURATION_FEE_DZD)} DA par défaut) au PROPRIÉTAIRE. Désactivable ou modifiable ci-dessous ; le total s'ajoute à la part de l'agence et se déduit de la part du propriétaire.`,
-                      `تبلغ مدة هذه الإيجارات ${LONG_DURATION_THRESHOLD_DAYS} أيام أو أكثر: تفرض الوكالة مبلغًا مقطوعًا (${fmt(LONG_DURATION_FEE_DZD)} دج افتراضيًا) على المالك. يمكن تعطيله أو تعديله أدناه؛ يُضاف المجموع إلى حصة الوكالة ويُخصم من حصة المالك.`,
+                      `Locations de ${DELIVERY_OWNER_THRESHOLD_DAYS} jours ou plus livrées à l'aéroport d'Alger : le client ne paie pas la livraison (elle n'est pas dans le total de la réservation). Son montant est retiré de la part du propriétaire et revient à CAR SALAM.`,
+                      `إيجارات ${DELIVERY_OWNER_THRESHOLD_DAYS} أيام أو أكثر مع التوصيل إلى مطار الجزائر: لا يدفع العميل التوصيل (غير مدرج في إجمالي الحجز). يُخصم مبلغه من حصة المالك ويعود إلى CAR SALAM.`,
                       lang)}
                   </p>
                 </div>
 
-                <div className="divide-y divide-violet-50">
-                  {longEligibleRes.map(r => {
-                    const f = (r.id && longFees[r.id]) || { active: true, amount: LONG_DURATION_FEE_DZD };
-                    const setF = (patch: Partial<{ active: boolean; amount: number }>) =>
-                      r.id && setLongFees(prev => ({
-                        ...prev,
-                        [r.id!]: { ...(prev[r.id!] || { active: true, amount: LONG_DURATION_FEE_DZD }), ...patch },
-                      }));
-                    return (
-                      <div key={r.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-bold text-slate-800">
-                            {r.client?.firstName} {r.client?.lastName}
-                          </p>
-                          <p className="mt-0.5 flex items-center gap-1.5 text-[11px] tabular-nums text-slate-400" dir="ltr">
-                            {fmtD(r.step1?.departureDate)} → {fmtD(r.step1?.returnDate)}
-                            <span className="font-semibold text-violet-600">· {r.totalDays}j</span>
-                          </p>
-                        </div>
-                        <label className="flex cursor-pointer select-none items-center gap-1.5">
-                          <input
-                            type="checkbox"
-                            checked={f.active}
-                            onChange={e => setF({ active: e.target.checked })}
-                            className="h-4 w-4 accent-violet-600"
-                          />
-                          <span className={`text-[11px] font-bold ${f.active ? 'text-violet-700' : 'text-slate-400'}`}>
-                            {f.active ? T('Activé', 'مفعّل', lang) : T('Désactivé', 'معطّل', lang)}
-                          </span>
-                        </label>
-                        <div className="relative w-32">
-                          <input
-                            type="number"
-                            min={0}
-                            step={500}
-                            dir="ltr"
-                            disabled={!f.active}
-                            value={f.amount}
-                            onChange={e => setF({ amount: Math.max(0, Number(e.target.value) || 0) })}
-                            className="w-full rounded-lg border border-violet-200 bg-white p-2 pe-9 text-sm font-bold tabular-nums outline-none focus:ring-2 focus:ring-violet-400 disabled:bg-slate-50 disabled:text-slate-300"
-                          />
-                          <span className="absolute end-2.5 top-1/2 -translate-y-1/2 text-[10px] font-black text-violet-600">DA</span>
-                        </div>
-                      </div>
-                    );
-                  })}
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[720px] text-sm">
+                    <thead>
+                      <tr className="bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                        <th className="px-4 py-2.5 text-start">{T('Client / période', 'العميل / الفترة', lang)}</th>
+                        <th className="px-3 py-2.5 text-end">{T('Total réservation', 'إجمالي الحجز', lang)}</th>
+                        <th className="px-3 py-2.5 text-end">{T('Commission agence', 'عمولة الوكالة', lang)}</th>
+                        <th className="px-3 py-2.5 text-end">{T('Part propriétaire', 'حصة المالك', lang)}</th>
+                        <th className="px-3 py-2.5 text-end">{T('− Livraison', '− التوصيل', lang)}</th>
+                        <th className="px-4 py-2.5 text-end">{T('= Net propriétaire', '= صافي المالك', lang)}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-violet-50">
+                      {ownerDeliveryRes.map(({ res: r, df, cb }) => (
+                        <tr key={r.id} className="align-top">
+                          <td className="px-4 py-3">
+                            <p className="truncate font-bold text-slate-800">
+                              {r.client?.firstName} {r.client?.lastName}
+                            </p>
+                            <p className="mt-0.5 text-[11px] tabular-nums text-slate-400" dir="ltr">
+                              {fmtD(r.step1?.departureDate)} → {fmtD(r.step1?.returnDate)}
+                              <span className="ms-1 font-semibold text-violet-600">· {r.totalDays}j</span>
+                            </p>
+                            <p className="mt-0.5 text-[10px] font-semibold text-violet-500">
+                              🛬 {getReservationPlaceLabel(r.additionalServices) || airportLabel(df.airportId, lang)}
+                            </p>
+                          </td>
+                          <td className="px-3 py-3 text-end font-bold tabular-nums text-slate-800">{fmt(cb.base)}</td>
+                          <td className="px-3 py-3 text-end tabular-nums text-amber-700">
+                            −{fmt(cb.commission)}
+                            <span className="block text-[10px] text-slate-400">{fmtPct(cb.rate)}</span>
+                          </td>
+                          <td className="px-3 py-3 text-end font-semibold tabular-nums text-slate-700">{fmt(cb.ownerBeforeDelivery)}</td>
+                          <td className="px-3 py-3 text-end font-bold tabular-nums text-violet-700">−{fmt(cb.ownerDelivery)}</td>
+                          <td className={`px-4 py-3 text-end font-black tabular-nums ${cb.ownerPart >= 0 ? 'text-slate-900' : 'text-rose-700'}`}>
+                            {fmt(cb.ownerPart)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
 
-                <div className="flex items-center justify-between border-t border-violet-100 bg-violet-50 px-5 py-3 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-violet-100 bg-violet-50 px-5 py-3 text-sm">
                   <span className="font-semibold text-violet-700">
-                    {T('Total frais longue durée (propriétaire)', 'إجمالي رسوم المدة الطويلة (المالك)', lang)}
+                    {T('Total livraison retirée du propriétaire (→ CAR SALAM)', 'إجمالي التوصيل المخصوم من المالك (← CAR SALAM)', lang)}
                   </span>
                   <span className="font-black tabular-nums text-violet-700">
-                    +{fmt(ownerLongDurationTotal)} <span className="text-[10px] font-semibold text-violet-400">DA</span>
+                    −{fmt(split?.ownerDelivery ?? 0)} <span className="text-[10px] font-semibold text-violet-400">DA</span>
                   </span>
                 </div>
               </motion.div>
@@ -1493,12 +1405,11 @@ export const CarGainsPage: React.FC<CarGainsPageProps> = ({ lang }) => {
                     {fmt(split.commission)}
                     {split.clientDelivery > 0 ? ` + ${fmt(split.clientDelivery)}` : ''}
                     {split.ownerDelivery > 0 ? ` + ${fmt(split.ownerDelivery)}` : ''}
-                    {split.longFee > 0 ? ` + ${fmt(split.longFee)}` : ''}
                   </p>
                   <p className="mt-1 text-[11px] font-semibold text-white/70">
                     {T(
-                      `Commission${split.clientDelivery > 0 ? ' + frais de livraison (client)' : ''}${split.ownerDelivery > 0 ? ' + livraison' : ''}${split.longFee > 0 ? ' + frais longue durée' : ''} · ${fmtPct(split.agencyShare)} du CA · aucune dépense déduite`,
-                      `العمولة${split.clientDelivery > 0 ? ' + رسوم التوصيل (العميل)' : ''}${split.ownerDelivery > 0 ? ' + التوصيل' : ''}${split.longFee > 0 ? ' + رسوم المدة الطويلة' : ''} · ${fmtPct(split.agencyShare)} من رقم الأعمال · دون خصم المصاريف`,
+                      `Commission${split.clientDelivery > 0 ? ' + frais de livraison (client)' : ''}${split.ownerDelivery > 0 ? " + livraison aéroport d'Alger (propriétaire)" : ''} · ${fmtPct(split.agencyShare)} du CA · aucune dépense déduite`,
+                      `العمولة${split.clientDelivery > 0 ? ' + رسوم التوصيل (العميل)' : ''}${split.ownerDelivery > 0 ? ' + توصيل مطار الجزائر (المالك)' : ''} · ${fmtPct(split.agencyShare)} من رقم الأعمال · دون خصم المصاريف`,
                       lang)}
                   </p>
                 </div>
@@ -1518,13 +1429,13 @@ export const CarGainsPage: React.FC<CarGainsPageProps> = ({ lang }) => {
                   </p>
                   <p className="mt-2 font-mono text-[11px] tabular-nums text-white/60" dir="ltr">
                     {fmt(split.ownerGross)}
-                    {split.longFee > 0 ? ` − ${fmt(split.longFee)}` : ''}
+                    {split.ownerDelivery > 0 ? ` − ${fmt(split.ownerDelivery)}` : ''}
                     {` − ${fmt(split.expenses)}`}
                   </p>
                   <p className="mt-1 text-[11px] font-semibold text-white/70">
                     {T(
-                      `Part brute${split.longFee > 0 ? ' − frais longue durée' : ''} − ${fmt(split.expenses)} DA de dépenses du véhicule`,
-                      `الحصة الإجمالية${split.longFee > 0 ? ' − رسوم المدة الطويلة' : ''} − ${fmt(split.expenses)} دج مصاريف المركبة`,
+                      `Part brute${split.ownerDelivery > 0 ? " − livraison aéroport d'Alger" : ''} − ${fmt(split.expenses)} DA de dépenses du véhicule`,
+                      `الحصة الإجمالية${split.ownerDelivery > 0 ? ' − توصيل مطار الجزائر' : ''} − ${fmt(split.expenses)} دج مصاريف المركبة`,
                       lang)}
                   </p>
                 </div>
@@ -1662,7 +1573,7 @@ export const CarGainsPage: React.FC<CarGainsPageProps> = ({ lang }) => {
                               ? `${fmt(cb.commissionable)} × ${owner.commissionValue} %`
                               : `${fmt(owner.commissionValue)} DA`}
                           {cb.clientDelivery > 0 ? ` + ${fmt(cb.clientDelivery)} (${T('frais livraison', 'رسوم التوصيل', lang)})` : ''}
-                          {cb.ownerDelivery > 0 ? ` + ${fmt(cb.ownerDelivery)} (${T('livraison', 'التوصيل', lang)})` : ''}
+                          {cb.ownerDelivery > 0 ? ` + ${fmt(cb.ownerDelivery)} (${T('livraison aéroport Alger — propriétaire', 'توصيل مطار الجزائر — المالك', lang)})` : ''}
                         </p>
                       </div>
                       <span className="shrink-0 text-sm font-black tabular-nums text-teal-700">
@@ -1674,17 +1585,6 @@ export const CarGainsPage: React.FC<CarGainsPageProps> = ({ lang }) => {
                 })}
             </div>
 
-            {split && split.longFee > 0 && (
-              <div className="flex items-center gap-3 rounded-2xl bg-violet-50 px-4 py-2.5 ring-1 ring-violet-200">
-                <span className="min-w-0 flex-1 text-sm font-bold text-violet-800">
-                  {T('Frais longue durée (propriétaire)', 'رسوم المدة الطويلة (المالك)', lang)}
-                </span>
-                <span className="shrink-0 text-sm font-black tabular-nums text-violet-700">
-                  +{fmt(split.longFee)}
-                  <span className="ms-1 text-[10px] font-semibold text-slate-400">DA</span>
-                </span>
-              </div>
-            )}
 
             <div className="flex items-center justify-between rounded-2xl bg-slate-900 px-4 py-3 text-white">
               <span className="text-xs font-bold uppercase tracking-wide text-white/70">
@@ -1841,19 +1741,10 @@ export const CarGainsPage: React.FC<CarGainsPageProps> = ({ lang }) => {
                 {split.ownerDelivery > 0 && (
                   <CalcRow
                     sign="+"
-                    label={T('Livraison à charge du propriétaire', 'التوصيل على حساب المالك', lang)}
+                    label={T("Livraison aéroport d'Alger (déduite du propriétaire)", 'توصيل مطار الجزائر (مخصوم من المالك)', lang)}
+                    formula={`${ownerDeliveryRes.length} ${T('location(s) ≥', 'إيجار ≥', lang)} ${DELIVERY_OWNER_THRESHOLD_DAYS} ${T('j', 'ي', lang)}`}
                     amount={split.ownerDelivery}
                     share={pct(split.ownerDelivery, split.gross)}
-                    tone="emerald"
-                  />
-                )}
-                {split.longFee > 0 && (
-                  <CalcRow
-                    sign="+"
-                    label={T('Frais longue durée (propriétaire)', 'رسوم المدة الطويلة (المالك)', lang)}
-                    formula={`${longEligibleRes.filter(r => r.id && longFees[r.id]?.active).length} ${T('location(s) ≥', 'إيجار ≥', lang)} ${LONG_DURATION_THRESHOLD_DAYS} ${T('j', 'ي', lang)}`}
-                    amount={split.longFee}
-                    share={pct(split.longFee, split.gross)}
                     tone="emerald"
                   />
                 )}
@@ -1882,9 +1773,9 @@ export const CarGainsPage: React.FC<CarGainsPageProps> = ({ lang }) => {
                 />
                 <CalcRow
                   sign="−"
-                  label={T('Commission + frais de livraison (agence)', 'العمولة + رسوم التوصيل (الوكالة)', lang)}
-                  amount={split.commission + split.clientDelivery + split.ownerDelivery}
-                  share={pct(split.commission + split.clientDelivery + split.ownerDelivery, split.gross)}
+                  label={T('Commission + livraison payée par le client (agence)', 'العمولة + التوصيل المدفوع من العميل (الوكالة)', lang)}
+                  amount={split.commission + split.clientDelivery}
+                  share={pct(split.commission + split.clientDelivery, split.gross)}
                   tone="amber"
                 />
                 <CalcRow
@@ -1894,12 +1785,12 @@ export const CarGainsPage: React.FC<CarGainsPageProps> = ({ lang }) => {
                   share={pct(split.ownerGross, split.gross)}
                   tone="slate"
                 />
-                {split.longFee > 0 && (
+                {split.ownerDelivery > 0 && (
                   <CalcRow
                     sign="−"
-                    label={T('Frais longue durée', 'رسوم المدة الطويلة', lang)}
-                    amount={split.longFee}
-                    share={pct(split.longFee, split.gross)}
+                    label={T("Livraison aéroport d'Alger (à sa charge)", 'توصيل مطار الجزائر (على عاتقه)', lang)}
+                    amount={split.ownerDelivery}
+                    share={pct(split.ownerDelivery, split.gross)}
                     tone="amber"
                   />
                 )}
@@ -1929,7 +1820,7 @@ export const CarGainsPage: React.FC<CarGainsPageProps> = ({ lang }) => {
               <SplitBar
                 segments={[
                   { value: split.agencyPart, label: T('Agence', 'الوكالة', lang), cls: 'bg-teal-500' },
-                  { value: Math.min(split.expenses, Math.max(0, split.ownerGross - split.longFee)), label: T('Dépenses', 'المصاريف', lang), cls: 'bg-rose-400' },
+                  { value: Math.min(split.expenses, Math.max(0, split.ownerAfterDelivery)), label: T('Dépenses', 'المصاريف', lang), cls: 'bg-rose-400' },
                   { value: Math.max(0, split.ownerNet), label: T('Propriétaire (net)', 'المالك (صافي)', lang), cls: 'bg-slate-400' },
                 ]}
               />

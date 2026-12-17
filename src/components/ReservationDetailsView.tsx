@@ -929,7 +929,7 @@ const FinancialTab: React.FC<{ lang: Language; reservation: ReservationDetails }
           return (
             <div className={`flex justify-between items-center py-2 border-b border-slate-200 ${byOwner ? 'text-green-700' : ''}`}>
               <span>
-                🛬 {lang === 'fr' ? 'Livraison aéroport' : 'التوصيل إلى المطار'}
+                🚚 {lang === 'fr' ? 'Frais de livraison' : 'رسوم التوصيل'}
                 <span className="text-slate-400 text-sm ml-1">
                   {getReservationPlaceLabel(reservation.additionalServices) || airportLabel(df.airportId, lang)}
                   {' · '}
